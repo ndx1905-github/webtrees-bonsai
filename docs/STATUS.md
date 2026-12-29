@@ -10,7 +10,7 @@ Never write personal data, site addresses or credentials in this file.
 - Three styles (photo album, museum, magazine), chosen by each user.
 - `tests/setup.sh`: disposable webtrees site with an invented family.
 - `tests/integration.py`: access rules for each role, escaping, photos, styles. All checks pass on webtrees 2.2.8 with PHP 8.3.
-- `.github/workflows/tests.yml`: written, not yet run on GitHub.
+- `.github/workflows/tests.yml`: passes on GitHub with PHP 8.3 and 8.4.
 
 ## Good to know
 
@@ -19,7 +19,7 @@ Never write personal data, site addresses or credentials in this file.
 
 ## Next
 
-1. First run of the tests on GitHub Actions.
+1. First installation on a real site.
 2. Installable release (zip).
 3. Interactive tree (tree and circle views) with layers.
 4. Photos: batch import, faces, back of the photo, places and events, duplicates.
