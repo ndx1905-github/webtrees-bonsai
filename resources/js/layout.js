@@ -133,6 +133,24 @@
     const beginning = (people, family) => Math.min(family.start || firstBirth(people, family), 9999);
 
     /**
+     * The partner whose marriages are counted on the label of a union; the label goes below the other one.
+     * When both married several times: the selected person, otherwise the one who married the most.
+     */
+    function countedPartner(link, unions, selected) {
+        if (link.far !== null && link.far !== undefined) {
+            return link.partners.find((id) => id !== link.far);
+        }
+
+        const [a, b] = link.partners;
+
+        if (unions[a].length > 1 && unions[b].length > 1 && link.partners.includes(selected)) {
+            return selected;
+        }
+
+        return unions[a].length >= unions[b].length ? a : b;
+    }
+
+    /**
      * The unions of each person, from the first to the last, as indexes of families.
      *
      * Dates decide (wedding, or birth of the first child). A union without any date stays after the one that comes
@@ -976,5 +994,5 @@
         };
     }
 
-    return { layout, orderUnions, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT };
+    return { layout, orderUnions, countedPartner, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT };
 }));

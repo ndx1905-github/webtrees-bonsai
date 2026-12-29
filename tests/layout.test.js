@@ -218,6 +218,18 @@ test('a child with two families', () => {
     assert.strictEqual(links[0].others.length, 2);
 });
 
+test('the label of a marriage goes below the other partner', () => {
+    const { countedPartner } = require('../resources/js/layout.js');
+    // 0 = 1 = 2 = 3: both 1 and 2 married twice.
+    const unions = [[0], [0, 1], [1, 2], [2]];
+    const links = [[0, 1], [2, 1], [2, 3]].map((partners) => ({ partners, far: null }));
+    const below = (selected) => links.map((link) => link.partners.find((id) => id !== countedPartner(link, unions, selected)));
+    assert.deepStrictEqual(below(1), [0, 2, 3]);
+    assert.deepStrictEqual(below(2), [0, 1, 3]);
+    assert.strictEqual(countedPartner({ partners: [0, 1], far: null }, unions, 0), 1);
+    assert.strictEqual(countedPartner({ partners: [1, 2], far: 1 }, unions, 1), 2);
+});
+
 test('map', () => {
     const { project, unproject, decode, cluster, journey, whereAt, lineage } = require('../resources/js/geo.js').BonsaiGeo;
     const [lng, lat] = unproject(...project(-8.61, 41.15));

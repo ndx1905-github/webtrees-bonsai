@@ -4,7 +4,7 @@
 (function () {
     'use strict';
 
-    const { layout, orderUnions, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT } = window.BonsaiLayout;
+    const { layout, orderUnions, countedPartner, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT } = window.BonsaiLayout;
     const HALF_WIDTH = CARD_WIDTH / 2;
     const HALF_HEIGHT = CARD_HEIGHT / 2;
     const START = 1.66; // Circle view: angle of the first person.
@@ -566,8 +566,9 @@
                 return;
             }
 
-            const lists = link.partners.map((id) => unionsOf[id]);
-            const several = lists[0].length >= lists[1].length ? lists[0] : lists[1];
+            const counted = countedPartner(link, unionsOf, people.indexOf(state.selected));
+            const partner = link.partners.find((id) => id !== counted);
+            const several = unionsOf[counted];
             const divorced = link.how === 'divorce';
             const many = several.length > 1;
             const years = [link.start, (divorced || many) && link.end].filter(Boolean);
@@ -580,7 +581,6 @@
             const [a, b] = link.partners.map((id) => people[id].x);
             const x = (a + b) / 2;
             // After several marriages, the label is below the partner that it is about.
-            const partner = link.far !== null ? link.far : link.partners.find((id) => unionsOf[id] !== several);
 
             if (divorced && link.far === null) {
                 // Two strokes across the line: the usual sign for a divorce.
@@ -595,7 +595,7 @@
             }
 
             if (words || rings) {
-                pill(many && partner !== undefined ? people[partner].x : x, link.y + HALF_HEIGHT + 3, words, many, rings);
+                pill(many ? people[partner].x : x, link.y + HALF_HEIGHT + 3, words, many, rings);
             }
         }
 
