@@ -230,6 +230,17 @@ test('the label of a marriage goes below the other partner', () => {
     assert.strictEqual(countedPartner({ partners: [1, 2], far: 1 }, unions, 1), 2);
 });
 
+test('children stay on the same side as their parents', () => {
+    // 0 and 1 are the children of 2 (sister 4) and 3. The great-uncle 9 has a son 11 with children: 13 to 16.
+    const people = [2026, 2021, 1989, 1989, 1986, 1983, 2009, 1960, 1961, 1935, 1938, 1984, 1986, 2009, 2012, 2015, 2017, 1930, 1932, 1900, 1902, 1957, 1940, 1985, 1991]
+        .map((birth) => ({ birth }));
+    const families = [[[2, 3], [1, 0]], [[4, 5], [6]], [[7, 8], [4, 2]], [[17, 18], [21, 8]], [[22, 21], [23, 24]], [[19, 20], [17, 9]], [[9, 10], [11]], [[11, 12], [13, 14, 15, 16]]]
+        .map(([partners, children]) => ({ partners, children }));
+    const { positions } = layout(people, families, 0);
+    const side = (id, middle) => Math.sign(positions[id].x - middle);
+    [13, 14, 15, 16].forEach((id) => assert.strictEqual(side(id, positions[2].x), side(11, positions[8].x)));
+});
+
 test('map', () => {
     const { project, unproject, decode, cluster, journey, whereAt, lineage } = require('../resources/js/geo.js').BonsaiGeo;
     const [lng, lat] = unproject(...project(-8.61, 41.15));

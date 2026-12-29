@@ -812,7 +812,7 @@
             });
         };
 
-        [1, 2, 3].forEach((tier) => {
+        const placeAll = (sweeps = 62) => [1, 2, 3].forEach((tier) => {
             const zones = rows.map((row) => {
                 const inner = row.filter((block) => block.tier < tier);
                 const middle = inner.length ? row.indexOf(inner[inner.length >> 1]) : row.length;
@@ -827,7 +827,7 @@
             });
 
             // Ends from the bottom to the top: everybody stands above the middle of their children.
-            for (let sweep = 0; sweep < 62; sweep++) {
+            for (let sweep = 0; sweep < sweeps; sweep++) {
                 const mode = sweep % 3;
                 (mode === 1 ? zones.slice().reverse() : zones).forEach(({ before, after, start, end }) => {
                     settle(before, -Infinity, start, mode, tier);
@@ -835,6 +835,91 @@
                 });
             }
         });
+
+        placeAll();
+
+        /** On which side of the closest relatives a place in a row is: -1, 1, or 0 when none of them is there. */
+        const sideOf = (level, x) => {
+            const inner = rows[level].filter((block) => block.tier < 3);
+
+            return inner.length ? Math.sign(x - (inner[0].x + inner[inner.length - 1].x + inner[inner.length - 1].width) / 2) : 0;
+        };
+
+        /**
+         * The rows were put in order as a whole. Now that the closest relatives hold the middle, some brothers and
+         * sisters stand on the wrong side of them, far from their own parents or children. They move, with their
+         * descendants, when it makes the lines shorter.
+         */
+        const cost = () => groupFamilies.reduce((sum, family) => {
+            const x = familyX(family);
+            const weight = family.partners.some((id) => people[id].block.tier < 3) ? 5 : 1;
+            const level = family.children.length && people[family.children[0]].block.level;
+            // Children on the other side of the closest relatives than their parents: never worth a short line.
+            const wrong = family.children.length && sideOf(level, x) * sideOf(level, mean(family.children.map(personX))) < 0;
+
+            return sum + weight * family.children.reduce((total, id) => total + Math.abs(personX(id) - x) + (wrong ? 4 * PITCH : 0), 0);
+        }, 0);
+        const middleOf = (chain) => {
+            const list = blocksOf(chain);
+
+            return (list[0].x + list[list.length - 1].x + list[list.length - 1].width) / 2;
+        };
+        const aim = (chain, up, down) => {
+            const gaps = blocksOf(chain).map((block) => [block, wish(block, up, down)]).filter(([, x]) => x !== null).map(([block, x]) => x - block.x);
+
+            return gaps.length ? mean(gaps) : 0;
+        };
+        const free = [...new Set(blocks.map((block) => block.chain))].filter((chain) => blocksOf(chain).every((block) => block.tier === 3));
+        const isFree = new Set(free);
+        const move = (chain, x, moved) => {
+            moved.add(chain);
+            const level = blocksOf(chain)[0].level;
+            const row = [...new Set(rows[level].map((block) => block.chain))].filter((other) => other !== chain);
+            const next = row.findIndex((other) => middleOf(other) > x);
+            row.splice(next < 0 ? row.length : next, 0, chain);
+            rows[level] = row.flatMap((other) => blocksOf(other));
+            const shift = x - middleOf(chain);
+            blocksOf(chain).forEach((block) => {
+                block.x += shift;
+            });
+            blocksOf(chain).flatMap((block) => block.members).flatMap((id) => people[id].parentsOf).flatMap((f) => families[f].children)
+                .map((id) => people[id].block.chain)
+                .filter((below) => isFree.has(below) && !moved.has(below))
+                .forEach((below) => moved.has(below) || move(below, middleOf(below) + aim(below, true, false), moved));
+        };
+        const tried = new Set();
+        let now = cost();
+
+        for (let trials = 0; trials < 40; trials++) {
+            const wrong = free.filter((chain) => !tried.has(chain))
+                .flatMap((chain) => [aim(chain, true, false), aim(chain, false, true)].map((gap) => ({ chain, gap })))
+                .filter(({ chain, gap }) => Math.abs(gap) > 2 * PITCH && sideOf(blocksOf(chain)[0].level, middleOf(chain)) * sideOf(blocksOf(chain)[0].level, middleOf(chain) + gap) < 0)
+                .sort((first, second) => Math.abs(second.gap) - Math.abs(first.gap))[0];
+
+            if (!wrong) {
+                break;
+            }
+
+            const before = { rows: rows.slice(), x: blocks.map((block) => block.x) };
+            move(wrong.chain, middleOf(wrong.chain) + wrong.gap, new Set());
+            placeAll(12);
+            const then = cost();
+            tried.add(wrong.chain);
+
+            if (then < now) {
+                now = then;
+                tried.clear();
+            } else {
+                before.rows.forEach((row, level) => {
+                    rows[level] = row;
+                });
+                blocks.forEach((block, index) => {
+                    block.x = before.x[index];
+                });
+            }
+        }
+
+        placeAll();
 
         const left = Math.min(...blocks.map((block) => block.x));
         const right = Math.max(...blocks.map((block) => block.x + block.width));
