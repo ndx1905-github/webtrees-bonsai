@@ -97,7 +97,7 @@ try:
     check("member: tree page opens", status == 200 and 'id="bonsai-tree"' in page)
     data = json.loads(member.get("/tree/demo/bonsai/data")[1])
     people = {person["id"]: person for person in data["people"]}
-    check("member: tree data", people["I1"]["birth"] == 1901 and people["I1"]["origin"] == "Norway" and people["I1"]["photos"] == 1 and "photo" in people["I2"]["missing"])
+    check("member: tree data", people["I1"]["birth"] == 1901 and people["I1"]["origin"] == "Norway" and people["I1"]["sex"] == "F" and people["I1"]["photos"] == 1 and "photo" in people["I2"]["missing"])
     names = [[data["people"][i]["id"] for i in family["partners"] + family["children"]] for family in data["families"]]
     check("member: family links", ["I2", "I1", "I4"] in names and ["I5", "I1"] in names)
     check("member: confidential person only has a name in the tree", set(people.get("I3", {})) <= {"id", "name", "first", "private"})

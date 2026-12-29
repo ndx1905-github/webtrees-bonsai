@@ -41,7 +41,6 @@ return [
     'Nobody found' => 'Aucune personne trouvée',
     'None' => 'Aucune',
     'Origins' => 'Origines',
-    'Others' => 'Autres',
     'people' => 'personnes',
     'Photo?' => 'Photo ?',
     'Photos and stories' => 'Photos et récits',

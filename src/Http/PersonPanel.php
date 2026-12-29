@@ -35,7 +35,7 @@ final class PersonPanel implements RequestHandlerInterface
 
         $person = Auth::checkIndividualAccess(Registry::individualFactory()->make($xref, $tree));
 
-        return response(view($this->module->name() . '::panel', ['page' => new PersonPresenter($person)]))
+        return response(view($this->module->name() . '::panel', ['module' => $this->module, 'page' => new PersonPresenter($person)]))
             ->withHeader('cache-control', 'private, no-store');
     }
 }

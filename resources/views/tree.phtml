@@ -30,7 +30,6 @@ $settings = [
         'error'    => I18N::translate('The tree could not be loaded. Reload the page to try again.'),
         'none'     => I18N::translate('Nobody found'),
         'onePhoto' => I18N::translate('photo'),
-        'others'   => I18N::translate('Others'),
         'people'   => I18N::translate('people'),
         'photo'    => I18N::translate('Photo?'),
         'photos'   => I18N::translate('photos'),
@@ -75,7 +74,6 @@ $icon = static fn (string $path): string =>
                 <button type="button" data-zoom="all" title="<?= I18N::translate('See everybody') ?>" aria-label="<?= I18N::translate('See everybody') ?>"><?= $icon('M3 8V3H8M12 3H17V8M17 12V17H12M8 17H3V12') ?></button>
                 <button type="button" data-zoom="back" title="<?= I18N::translate('Back to the person') ?>" aria-label="<?= I18N::translate('Back to the person') ?>"><?= $icon('M10 1V5M10 15V19M1 10H5M15 10H19M5.5 10a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0') ?></button>
             </div>
-            <div id="bonsai-legend" class="bonsai-legend"></div>
             <canvas id="bonsai-map" class="bonsai-map" aria-hidden="true"></canvas>
         </main>
         <aside id="bonsai-panel" class="bonsai-panel" aria-label="<?= I18N::translate('Selected person') ?>" hidden></aside>

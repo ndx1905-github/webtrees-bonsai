@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+use Fisharebest\Webtrees\I18N;
+
+/**
+ * @var string $sex
+ */
+
+$symbols = [
+    'F' => [I18N::translate('Female'), 'M6 9.5V15M3.5 12.5H8.5M6 1.5a4 4 0 1 0 0 8a4 4 0 1 0 0-8'],
+    'M' => [I18N::translate('Male'), 'M8 6L13 1M9.5 1H13V4.5M5 5a4 4 0 1 0 0 8a4 4 0 1 0 0-8'],
+];
+
+?>
+<?php if (isset($symbols[$sex])) : ?>
+    <svg class="bonsai-sex" role="img" aria-label="<?= $symbols[$sex][0] ?>" viewBox="0 0 14 16"><title><?= $symbols[$sex][0] ?></title><path d="<?= $symbols[$sex][1] ?>"/></svg>
+<?php endif ?>

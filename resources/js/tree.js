@@ -19,7 +19,6 @@
     const status = document.getElementById('bonsai-status');
     const panel = document.getElementById('bonsai-panel');
     const layers = document.getElementById('bonsai-layers');
-    const legend = document.getElementById('bonsai-legend');
     const search = document.getElementById('bonsai-search');
     const results = document.getElementById('bonsai-results');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -367,6 +366,34 @@
             pen.fill();
         }
 
+        /** Small symbol in the corner of the card. */
+        function sexMark(sex, x, y, color) {
+            if (sex !== 'F' && sex !== 'M') {
+                return;
+            }
+
+            pen.strokeStyle = color;
+            pen.lineWidth = 1.1;
+            pen.beginPath();
+
+            if (sex === 'F') {
+                pen.arc(x, y - 2, 3, 0, 7);
+                pen.moveTo(x, y + 1);
+                pen.lineTo(x, y + 6);
+                pen.moveTo(x - 2, y + 3.5);
+                pen.lineTo(x + 2, y + 3.5);
+            } else {
+                pen.arc(x - 1, y + 1, 3, 0, 7);
+                pen.moveTo(x + 1.2, y - 1.2);
+                pen.lineTo(x + 4.5, y - 4.5);
+                pen.moveTo(x + 1.8, y - 4.5);
+                pen.lineTo(x + 4.5, y - 4.5);
+                pen.lineTo(x + 4.5, y - 1.8);
+            }
+
+            pen.stroke();
+        }
+
         function card(person, id) {
             const color = person.colors[state.color];
             const selected = person === state.selected;
@@ -400,6 +427,7 @@
             pen.fillText(person.first, 0, magazine ? 55 : 46, 114);
             pen.font = `600 12px ${fonts.text}`;
             pen.fillText(person.life || '', 0, 64 + (magazine ? 7 : 0), 116);
+            sexMark(person.sex, HALF_WIDTH - 12, magazine ? 66 : 60, magazine ? colors.card : colors.muted);
             pen.restore();
 
             if (state.photos && (person.photos || person.story)) {
@@ -707,6 +735,7 @@
                     if (state.selected === person) {
                         panel.innerHTML = content;
                         panel.scrollTop = 0;
+                        explainColor();
                     }
                 } catch (error) {
                     panel.textContent = text.error;
@@ -716,22 +745,20 @@
             panel.removeAttribute('aria-busy');
         }
 
-        function refreshLegend() {
-            const entries = state.color === 'branch' ? names.map((name, index) => [name, palette[index % palette.length]])
-                : state.color === 'origin' ? origins.map((name, index) => [name, palette[index]]) : [];
+        /** Says what the color of the selected person means. */
+        function explainColor() {
+            const line = panel.querySelector('[data-layer]');
+            const person = state.selected;
+            const name = { branch: names[branch[people.indexOf(person)]], origin: person.origin }[state.color];
 
-            if (entries.length) {
-                entries.push([text.others, colors.neutral]);
+            if (!line) {
+                return;
             }
 
-            legend.replaceChildren(...entries.map(([name, color]) => {
-                const item = document.createElement('span');
-                const mark = document.createElement('i');
-                mark.style.background = color;
-                item.append(mark, name);
-
-                return item;
-            }));
+            const mark = document.createElement('i');
+            mark.style.background = person.colors[state.color];
+            line.replaceChildren(mark, name || '');
+            line.hidden = !name;
         }
 
         const position = (event) => {
@@ -859,7 +886,7 @@
             const values = new FormData(layers);
             const changed = values.get('view') !== state.view;
             Object.assign(state, { view: values.get('view'), color: values.get('color'), photos: values.has('photos'), missing: values.has('missing') });
-            refreshLegend();
+            explainColor();
 
             if (changed) {
                 view.flight = view.anchor = null;
@@ -914,7 +941,6 @@
         });
 
         status.textContent = `${people.length.toLocaleString(settings.language)} ${text.people}`;
-        refreshLegend();
         resize();
         new ResizeObserver(resize).observe(canvas.parentElement);
         travel(state.selected.x, state.selected.y, 0.78, 0);

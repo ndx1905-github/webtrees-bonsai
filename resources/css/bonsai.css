@@ -108,10 +108,6 @@
 .bonsai-status { position: absolute; top: .75rem; left: 4.5rem; margin: 0; padding: .3rem .75rem; background: var(--card); color: var(--ink); font-size: .9rem; pointer-events: none; }
 .bonsai-zoom { position: absolute; top: .75rem; right: .75rem; display: grid; gap: .4rem; }
 .bonsai-zoom button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card); color: var(--ink); cursor: pointer; }
-.bonsai-legend { position: absolute; bottom: .75rem; left: 4.5rem; display: flex; flex-wrap: wrap; gap: .2rem 1rem; max-width: calc(100% - 18rem); padding: .5rem .75rem; background: var(--card); color: var(--ink); font-size: .85rem; }
-.bonsai-legend:empty { display: none; }
-.bonsai-legend span { display: flex; align-items: center; gap: .4rem; }
-.bonsai-legend i { width: 1rem; height: .75rem; border: 1px solid var(--rule); }
 .bonsai-map { position: absolute; right: .75rem; bottom: .75rem; width: 200px; height: 70px; border: 2px solid var(--card); touch-action: none; cursor: pointer; }
 .bonsai-panel { flex: 0 0 23.5rem; padding: 1.5rem; overflow-y: auto; background: var(--accent); color: var(--accent-ink); }
 .bonsai-panel h2 { margin: 0; font: var(--h2); }
@@ -120,6 +116,9 @@
 .bonsai-panel-head .bonsai-print { rotate: calc(var(--tilt) * -2deg); }
 .bonsai-excerpt { display: -webkit-box; margin-top: 1.1rem; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
 .bonsai-panel .bonsai-photos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-top: 1.1rem; }
+.bonsai-sex { width: .85em; height: 1em; vertical-align: -.12em; fill: none; stroke: currentcolor; stroke-width: 1.4; opacity: .75; }
+.bonsai-layer:not([hidden]) { display: flex; align-items: center; gap: .45rem; font-size: .9rem; }
+.bonsai-layer i { width: 1rem; height: .75rem; border: 1px solid var(--muted); }
 .bonsai-brief { margin: 1.1rem 0 0; padding: 0; list-style: none; }
 .bonsai-brief li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: .5rem; padding: .25rem 0; }
 .bonsai-panel .bonsai-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.4rem; }
@@ -133,7 +132,6 @@
     .bonsai-canvas { flex: none; height: 68vh; height: 68dvh; min-height: 24rem; }
     .bonsai-panel { flex: none; }
     .bonsai-search { flex: 1 1 100%; }
-    .bonsai-legend { left: .75rem; bottom: 5.75rem; max-width: calc(100% - 1.5rem); }
 }
 
 @media (max-width: 40rem) {

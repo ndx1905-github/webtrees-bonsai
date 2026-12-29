@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use Bonsai\BonsaiModule;
 use Bonsai\Http\PersonPage;
 use Bonsai\PersonPresenter;
 use Fisharebest\Webtrees\I18N;
 
 /**
+ * @var BonsaiModule    $module
  * @var PersonPresenter $page
  */
 
@@ -28,7 +30,8 @@ $events     = $page->events()->filter(static fn ($fact): bool => $fact->date()->
     </div>
     <div>
         <h2 tabindex="-1"><?= $person->fullName() ?></h2>
-        <p><?= $person->lifespan() ?><?= $occupation === '' ? '' : '<br>' . e($occupation) ?></p>
+        <p><?= view($module->name() . '::sex', ['sex' => $person->sex()]) ?> <?= $page->lifespan() ?><?= $occupation === '' ? '' : '<br>' . e($occupation) ?></p>
+        <p class="bonsai-layer" data-layer hidden></p>
     </div>
 </div>
 

@@ -54,6 +54,14 @@ final class PersonPresenter
         return $this->person->findHighlightedMediaFile();
     }
 
+    /**
+     * Years of birth and death, or nothing when both are unknown.
+     */
+    public function lifespan(): string
+    {
+        return $this->person->getBirthDate()->isOK() || $this->person->getDeathDate()->isOK() ? $this->person->lifespan() : '';
+    }
+
     public function occupation(): string
     {
         $fact = $this->person->facts(['OCCU'], true, null, true)->last();

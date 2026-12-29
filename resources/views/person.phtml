@@ -40,7 +40,7 @@ $places     = $page->places();
                 <?php endif ?>
             </div>
             <h1><?= $person->fullName() ?></h1>
-            <p class="bonsai-lifespan"><?= $person->lifespan() ?></p>
+            <p class="bonsai-lifespan"><?= view($module->name() . '::sex', ['sex' => $person->sex()]) ?> <?= $page->lifespan() ?></p>
             <?php if ($occupation !== '') : ?>
                 <p><?= e($occupation) ?></p>
             <?php endif ?>
