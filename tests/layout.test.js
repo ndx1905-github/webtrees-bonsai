@@ -116,6 +116,22 @@ test('parents stand next to each other, and their children side by side', () => 
     assert.ok(positions[1].x < positions[0].x && positions[0].x < positions[2].x);
 });
 
+test('the children of a partner stand below them', () => {
+    // 1 is the chosen person, married to 0 without children, then to 2. 2 already had 3, whose children are 5, 6 and 7.
+    const people = [0, 1949, 1945, 1965, 2015, 1986, 1989, 1997, 0, 0, 1946, 1990, 1991].map((birth) => ({ birth }));
+    const families = [
+        { partners: [0, 1], children: [] }, { partners: [1, 2], children: [4] }, { partners: [2], children: [3] }, { partners: [3], children: [5, 6, 7] },
+        { partners: [8, 9], children: [1, 10] }, { partners: [10], children: [11, 12] },
+    ];
+    const { positions, rows } = checkTree(people, families) && layout(people, families, 1);
+    const [first, second, ...others] = rows[positions[3].level].members.filter((id) => [3, 4].includes(id));
+    assert.deepStrictEqual([first, second, others.length], [3, 4, 0], 'the oldest first');
+    assert.ok(positions[2].x < positions[1].x);
+    assert.ok(Math.abs(positions[3].x - positions[2].x) < 160, 'below the mother');
+    assert.ok(Math.abs(positions[6].x - positions[3].x) < 40, 'above the grandchildren');
+    [3, 5, 6, 7].forEach((id) => assert.ok(positions[id].near));
+});
+
 test('unusual data', () => {
     checkTree([{ birth: 0 }], []);
     checkTree([{}, {}, {}], [{ partners: [], children: [0, 1] }]);

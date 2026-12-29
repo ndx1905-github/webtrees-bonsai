@@ -267,19 +267,23 @@
 
     /**
      * How close everybody is to one person:
-     * 1. partners, parents, grandparents, brothers and sisters, children;
-     * 2. uncles and aunts, nephews, grandchildren, parents of the partners;
+     * 1. partners, parents, grandparents, brothers and sisters, children and grandchildren;
+     * 2. older ancestors, uncles and aunts, nephews, great-grandchildren, parents of the partners;
      * 3. the others.
+     *
+     * The children of a partner count as children.
      */
-    function closeness(people, families, start) {
+    function closeness(people, families, start, direct) {
         const parents = (id) => people[id].childOf.flatMap((f) => families[f].partners);
         const children = (id) => people[id].parentsOf.flatMap((f) => families[f].children);
         const partners = people[start].parentsOf.flatMap((f) => families[f].partners);
+        const descendants = [start, ...partners].flatMap(children);
+        const younger = descendants.flatMap(children);
         const siblings = (id) => people[id].childOf.flatMap((f) => families[f].children).concat(parents(id).flatMap(children));
         const brothers = siblings(start);
-        const first = new Set([start, ...partners, ...parents(start), ...parents(start).flatMap(parents), ...brothers, ...children(start)]);
+        const first = new Set([start, ...partners, ...parents(start), ...parents(start).flatMap(parents), ...brothers, ...descendants, ...younger]);
         const second = new Set([
-            ...partners.flatMap(parents), ...parents(start).flatMap(siblings), ...brothers.flatMap(children), ...children(start).flatMap(children),
+            ...direct, ...partners.flatMap(parents), ...parents(start).flatMap(siblings), ...brothers.flatMap(children), ...younger.flatMap(children),
         ]);
 
         return (id) => (first.has(id) ? 1 : second.has(id) ? 2 : 3);
@@ -294,6 +298,13 @@
         .sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]))
         .map(([, f]) => f);
 
+    /** The same families, from left to right. */
+    const fromLeft = (people, families, block) => {
+        const place = (f) => mean(families[f].partners.filter((id) => block.members.includes(id)).map((id) => block.members.indexOf(id)));
+
+        return marriages(people, families, block).sort((a, b) => place(a) - place(b));
+    };
+
     /** When a parent had several marriages, the partners stand in the order of the children, from left to right. */
     function lockParents(people, families, start) {
         const own = people[start].childOf[0];
@@ -306,12 +317,12 @@
         const block = people[parents[0]].block;
         const order = marriages(people, families, block);
 
-        if (order.length < 2 || (order[0] !== own && order[order.length - 1] !== own)) {
+        if (order.length < 2) {
             return;
         }
 
         const [other, main] = parents.slice().sort((a, b) => people[a].parentsOf.length - people[b].parentsOf.length);
-        const wanted = order[0] === own;
+        const wanted = order[order.length - 1] !== own;
 
         if ((block.members.indexOf(other) < block.members.indexOf(main)) !== wanted) {
             block.members.reverse();
@@ -372,6 +383,23 @@
         return [...rest(row.slice(0, place)), ...new Set([...left, ...sorted, ...right]), ...rest(row.slice(place))];
     }
 
+    /** Several partners, with children: turned so that the oldest children are on the left. */
+    function turnMarriages(people, families, block) {
+        const order = marriages(people, families, block);
+
+        if (order.length < 2 || block.locked) {
+            return;
+        }
+
+        const now = fromLeft(people, families, block);
+
+        if (now.indexOf(order[0]) > now.indexOf(order[order.length - 1])) {
+            block.members.reverse();
+        }
+
+        block.locked = true;
+    }
+
     /** Joins the chains of these children into one, whose order is fixed. The other rows adapt to it. */
     function lockChildren(people, families, parents, level) {
         const blocks = [...new Set(parents.flatMap((f) => families[f].children).map((id) => people[id].block))].filter((block) => block.row === level);
@@ -387,7 +415,7 @@
             block.chain = chain;
         });
         blocks.forEach((block) => {
-            block.locked = block.members.length === 2;
+            block.locked = block.locked || block.members.length === 2;
         });
     }
 
@@ -404,8 +432,9 @@
         // The chosen person among their brothers and sisters, then their children.
         const start = people[group[0]];
         const above = start.childOf.length && families[start.childOf[0]].partners.length ? people[families[start.childOf[0]].partners[0]].block : null;
-        lockChildren(people, families, above ? marriages(people, families, above) : start.childOf, start.row);
-        lockChildren(people, families, marriages(people, families, start.block), start.row + 1);
+        lockChildren(people, families, above ? fromLeft(people, families, above) : start.childOf, start.row);
+        turnMarriages(people, families, start.block);
+        lockChildren(people, families, fromLeft(people, families, start.block), start.row + 1);
         const top = Math.min(...blocks.map((block) => block.row));
         const rows = [];
 
@@ -581,7 +610,7 @@
 
         // The closest relatives of the first person come first: side by side in the middle of their row, and placed
         // without looking at the others. Each following circle takes the room that is left on both sides.
-        const close = closeness(people, families, group[0]);
+        const close = closeness(people, families, group[0], direct);
         blocks.forEach((block) => {
             block.tier = Math.min(...block.members.map(close));
         });
@@ -618,7 +647,8 @@
                 };
             });
 
-            for (let sweep = 0; sweep < 60; sweep++) {
+            // Ends from the bottom to the top: everybody stands above the middle of their children.
+            for (let sweep = 0; sweep < 62; sweep++) {
                 const mode = sweep % 3;
                 (mode === 1 ? zones.slice().reverse() : zones).forEach(({ before, after, start, end }) => {
                     settle(before, -Infinity, start, mode, tier);

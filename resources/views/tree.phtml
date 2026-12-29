@@ -27,8 +27,10 @@ $settings = [
         'common'   => I18N::translate('Close family'),
         'date'     => I18N::translate('Date?'),
         'death'    => I18N::translate('Death?'),
+        'elsewhere' => I18N::translate('Elsewhere or unknown'),
         'error'    => I18N::translate('The tree could not be loaded. Reload the page to try again.'),
         'none'     => I18N::translate('Nobody found'),
+        'others'   => I18N::translate('Other families'),
         'onePhoto' => I18N::translate('photo'),
         'people'   => I18N::translate('people'),
         'photo'    => I18N::translate('Photo?'),
@@ -53,7 +55,7 @@ $icon = static fn (string $path): string =>
 
     <form class="bonsai-layers" id="bonsai-layers">
         <fieldset><legend><?= I18N::translate('View') ?></legend><?= $choice('view', 'tree', I18N::translate('Tree'), true) . $choice('view', 'circle', I18N::translate('Circle')) ?></fieldset>
-        <fieldset><legend><?= I18N::translate('Color by') ?></legend><?= $choice('color', 'branch', I18N::translate('Grandparents'), true) . $choice('color', 'origin', I18N::translate('Origins')) . $choice('color', 'none', I18N::translate('None')) ?></fieldset>
+        <fieldset><legend><?= I18N::translate('Color by') ?></legend><?= $choice('color', 'branch', I18N::translate('Families'), true) . $choice('color', 'origin', I18N::translate('Origins')) . $choice('color', 'none', I18N::translate('None')) ?></fieldset>
         <fieldset>
             <legend><?= I18N::translate('Markers') ?></legend>
             <label><input type="checkbox" name="photos" checked><span><?= I18N::translate('Photos and stories') ?></span></label>
@@ -75,6 +77,7 @@ $icon = static fn (string $path): string =>
                 <button type="button" data-zoom="all" title="<?= I18N::translate('See everybody') ?>" aria-label="<?= I18N::translate('See everybody') ?>"><?= $icon('M3 8V3H8M12 3H17V8M17 12V17H12M8 17H3V12') ?></button>
                 <button type="button" data-zoom="back" title="<?= I18N::translate('Back to the person') ?>" aria-label="<?= I18N::translate('Back to the person') ?>"><?= $icon('M10 1V5M10 15V19M1 10H5M15 10H19M5.5 10a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0') ?></button>
             </div>
+            <div id="bonsai-legend" class="bonsai-legend"></div>
             <canvas id="bonsai-map" class="bonsai-map" aria-hidden="true"></canvas>
         </main>
         <aside id="bonsai-panel" class="bonsai-panel" aria-label="<?= I18N::translate('Selected person') ?>" hidden></aside>

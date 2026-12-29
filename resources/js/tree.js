@@ -20,6 +20,7 @@
     const panel = document.getElementById('bonsai-panel');
     const layers = document.getElementById('bonsai-layers');
     const search = document.getElementById('bonsai-search');
+    const legend = document.getElementById('bonsai-legend');
     const results = document.getElementById('bonsai-results');
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     const css = getComputedStyle(document.body);
@@ -69,16 +70,20 @@
 
         const branch = people.map(() => -1);
         const names = [];
+        const labels = []; // Shorter, for the legend.
 
         if (focus < 0) {
-            return { branch, names };
+            return { branch, names, labels };
         }
 
         const common = descend(parents(focus).length ? parents(focus) : [focus]);
         const grandparents = parents(focus).flatMap(parents);
         const starts = grandparents.length ? grandparents : parents(focus);
         starts.slice(0, 6).forEach((start) => {
-            names.push(text.through.replace('{name}', people[start].name));
+            const { name, surname, first } = people[start];
+            const same = starts.some((other) => other !== start && people[other].surname === surname);
+            names.push(text.through.replace('{name}', name));
+            labels.push(!surname ? name : same ? `${surname} (${first})` : surname);
             relatives(start).forEach((id) => {
                 if (branch[id] < 0 && !common.has(id)) {
                     branch[id] = names.length - 1;
@@ -86,11 +91,12 @@
             });
         });
         names.push(text.common);
+        labels.push(text.common);
         common.forEach((id) => {
             branch[id] = names.length - 1;
         });
 
-        return { branch, names };
+        return { branch, names, labels };
     }
 
     function start(data) {
@@ -116,6 +122,7 @@
         // Layers.
         let branch = [];
         let names = [];
+        let surnames = [];
         const origins = Object.entries(people.reduce((count, person) => {
             if (person.origin) {
                 count[person.origin] = (count[person.origin] || 0) + 1;
@@ -130,7 +137,7 @@
                 none: colors.neutral,
             };
         });
-        ({ branch, names } = findBranches(people, families, focus));
+        ({ branch, names, labels: surnames } = findBranches(people, families, focus));
         paint();
 
         const state = { view: 'tree', color: 'branch', photos: true, missing: false, selected: people[focus] };
@@ -221,8 +228,9 @@
             placed = layout(people, families, people.indexOf(person));
             rows = placed.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
             links = placed.links;
-            ({ branch, names } = findBranches(people, families, people.indexOf(person)));
+            ({ branch, names, labels: surnames } = findBranches(people, families, people.indexOf(person)));
             paint();
+            refreshLegend();
             miniature = null;
             const to = placed.positions;
             const move = (t) => {
@@ -400,6 +408,9 @@
             queue = [];
         }
 
+        /** A photo that is already on the card needs no marker. */
+        const hasMore = (person) => person.photos > (person.image ? 1 : 0);
+
         function badge(x, y, label, background, ink, right) {
             pen.font = `700 12px ${fonts.text}`;
             const size = pen.measureText(label).width + 14;
@@ -504,8 +515,8 @@
             sexMark(person.sex, HALF_WIDTH - 12, magazine ? 66 : 60, magazine ? colors.card : colors.muted);
             pen.restore();
 
-            if (state.photos && (person.photos || person.story)) {
-                badge(person.x - 66, person.y - 66, person.photos ? `${person.photos} ${person.photos > 1 ? text.photos : text.onePhoto}` : text.story, colors.photo, colors['photo-ink'], false);
+            if (state.photos && (hasMore(person) || person.story)) {
+                badge(person.x - 66, person.y - 66, hasMore(person) ? `${person.photos} ${person.photos > 1 ? text.photos : text.onePhoto}` : text.story, colors.photo, colors['photo-ink'], false);
             }
 
             if (state.missing && person.missing.length) {
@@ -718,7 +729,7 @@
                     pen.drawImage(label(person), -CELL / 2, -64, CELL, 128);
                 }
 
-                if (state.photos && (person.photos || person.story) && k > 0.07) {
+                if (state.photos && (hasMore(person) || person.story) && k > 0.07) {
                     pen.fillStyle = colors['layer-ink'];
                     pen.beginPath();
                     pen.arc(CELL / 2 - 34, -26, 15, 0, 7);
@@ -837,6 +848,26 @@
             }
 
             panel.removeAttribute('aria-busy');
+        }
+
+        /** The names of the families, or the countries, and their colors. */
+        function refreshLegend() {
+            const used = new Set(people.map((person) => person.colors[state.color]));
+            const entries = (state.color === 'branch' ? surnames : state.color === 'origin' ? origins : [])
+                .map((name, index) => [name, palette[index % palette.length]]).filter(([, color]) => used.has(color));
+
+            if (entries.length && used.has(colors.neutral)) {
+                entries.push([state.color === 'branch' ? text.others : text.elsewhere, colors.neutral]);
+            }
+
+            legend.replaceChildren(...entries.map(([name, color]) => {
+                const item = document.createElement('span');
+                const mark = document.createElement('i');
+                mark.style.background = color;
+                item.append(mark, name);
+
+                return item;
+            }));
         }
 
         /** Says what the color of the selected person means. */
@@ -983,6 +1014,7 @@
             const changed = values.get('view') !== state.view;
             Object.assign(state, { view: values.get('view'), color: values.get('color'), photos: values.has('photos'), missing: values.has('missing') });
             explainColor();
+            refreshLegend();
 
             if (changed) {
                 arrive();
@@ -1040,6 +1072,7 @@
         });
 
         status.textContent = `${people.length.toLocaleString(settings.language)} ${text.people}`;
+        refreshLegend();
         resize();
         new ResizeObserver(resize).observe(canvas.parentElement);
         travel(state.selected.x, state.selected.y, 0.78, 0);
