@@ -218,6 +218,27 @@ test('a child with two families', () => {
     assert.strictEqual(links[0].others.length, 2);
 });
 
+test('map', () => {
+    const { project, unproject, decode, cluster, journey, whereAt, lineage } = require('../resources/js/geo.js').BonsaiGeo;
+    const [lng, lat] = unproject(...project(-8.61, 41.15));
+    assert.ok(Math.abs(lng + 8.61) < 1e-9 && Math.abs(lat - 41.15) < 1e-9);
+    assert.deepStrictEqual(project(0, 0), [0.5, 0.5]);
+    assert.deepStrictEqual(decode([100, 200, 100, -200]), [project(1, 2), project(2, 0)]);
+    const world = require('../resources/data/world.json');
+    assert.ok(world.land.length > 1000 && world.land.every((rings) => decode(rings[0]).every(([x, y], i, all) => x > -1 && x < 2 && y >= 0 && y <= 1 && (!i || y === 1 || Math.abs(x - all[i - 1][0]) < 0.5))));
+
+    const groups = cluster([{ x: 0.5, y: 0.5, weight: 1 }, { x: 0.501, y: 0.5, weight: 5 }, { x: 0.9, y: 0.5, weight: 1 }], 1000, 30);
+    assert.deepStrictEqual(groups.map((group) => [group.x, group.weight, group.points.length]), [[0.501, 6, 2], [0.9, 1, 1]]);
+
+    const events = [{ day: 300, year: 1920, end: 1920, place: 1 }, { day: 100, year: 1900, end: 1900, place: 0 }, { day: 0, year: 0, end: 0, place: 2 }, { day: 200, year: 1910, end: 1915, place: 3 }, { day: 400, year: 1930, end: 1930, place: 1 }];
+    const known = (place) => place !== 3;
+    assert.deepStrictEqual(journey(events, known), [{ from: 0, to: 1, year: 1920 }]);
+    const person = { birth: 1900, death: 1950 };
+    assert.deepStrictEqual([1899, 1905, 1925, 1951].map((year) => whereAt(person, events, year, known)), [null, 0, 1, null]);
+    const people = [{ id: 'A', parents: ['B', 'X'] }, { id: 'B', parents: ['C'] }, { id: 'C', parents: [] }];
+    assert.deepStrictEqual([[...lineage(people, 0, 'parents')], [...lineage(people, 1, 'children')]], [[0, 1, 2], [1, 0]]);
+});
+
 test('one color for each family name', () => {
     const { rankNames, assignColors, usualSpelling } = require('../resources/js/names.js').BonsaiNames;
     const nameOf = (person) => person.surname;

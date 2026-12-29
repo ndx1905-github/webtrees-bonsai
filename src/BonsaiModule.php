@@ -6,6 +6,9 @@ namespace Bonsai;
 
 use Bonsai\Http\DuplicatesAction;
 use Bonsai\Http\DuplicatesPage;
+use Bonsai\Http\MapAction;
+use Bonsai\Http\MapData;
+use Bonsai\Http\MapPage;
 use Bonsai\Http\PersonPage;
 use Bonsai\Http\PersonPanel;
 use Bonsai\Http\PhotoAction;
@@ -48,7 +51,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.5.4';
+    public const string VERSION = '0.6.0';
 
     public function boot(): void
     {
@@ -93,8 +96,20 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
             ->get(PhotoPage::class, '/tree/{tree}/bonsai/photo/{xref}', new PhotoPage($this))
             ->extras($members_only);
 
+        $routes
+            ->get(MapPage::class, '/tree/{tree}/bonsai/map', new MapPage($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(MapData::class, '/tree/{tree}/bonsai/map/data', new MapData($this))
+            ->extras($members_only);
+
         // The handlers check each record; this only turns away the users who can edit nothing.
         $editors_only = ['middleware' => [AuthEditor::class]];
+
+        $routes
+            ->post(MapAction::class, '/tree/{tree}/bonsai/map', new MapAction($this))
+            ->extras($editors_only);
 
         $routes
             ->get(PlaceSuggestions::class, '/tree/{tree}/bonsai/places', new PlaceSuggestions($this))

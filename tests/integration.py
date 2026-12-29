@@ -230,6 +230,23 @@ try:
           and places(manager, query="Riversíde Mil, Porto, Portugal", check="1") == {"known": False, "close": "Riverside Mill, Porto, Portugal"})
     check("places: not for a member without edit rights", member.get("/tree/demo/bonsai/places", query="dub")[0] == 403)
 
+    # Map. A visitor and a user without role see nothing, a confidential person is never in the data.
+    data = json.loads(member.get("/tree/demo/bonsai/map/data")[1])
+    names = [person["name"] for person in data["people"]]
+    check("map: people and events", "Nora Applegate" in names and any(event["kind"] == "birth" and data["places"][event["place"]]["name"] == "Bergen, Norway" for event in data["events"]))
+    check("map: nothing confidential", not any("Hidden" in name for name in names) and not any("Reykjavik" in place["name"] for place in data["places"]))
+    check("map: members only", Browser("none").get("/tree/demo/bonsai/map/data")[0] == 403 and "Nora" not in visitor.get("/tree/demo/bonsai/map/data")[1])
+    act = lambda browser, **values: browser.post("/tree/demo/bonsai/map", values)
+    where = lambda name: next(place for place in json.loads(member.get("/tree/demo/bonsai/map/data")[1])["places"] if place["name"] == name)
+    check("map: a place without coordinates", where("Bergen, Norway")["lat"] is None)
+    owner = Browser("owner")
+    check("map: a manager of the tree cannot change the coordinates of the site", act(manager, action="locate", place="Bergen, Norway", lat="60.39", lng="5.32")[0] == 403 and where("Bergen, Norway")["lat"] is None)
+    check("map: an administrator can", act(owner, action="locate", place="Bergen, Norway", lat="60.39299", lng="5.32415")[1].get("ok") is True and where("Bergen, Norway")["lat"] == 60.39299 and where("Bergen, Norway")["lng"] == 5.32415)
+    check("map: impossible coordinates are refused", act(owner, action="locate", place="Bergen, Norway", lat="160", lng="5")[0] == 400)
+    check("map: a new residence", act(manager, action="home", person="I1", place="Ghent, Belgium", start="1927", end="1930", note="Above\nthe bakery")[1].get("ok") is True and "Ghent" in member.person("I1")[1])
+    check("map: a wrong year is refused", act(manager, action="home", person="I1", place="Ghent, Belgium", start="x1 OCCU")[0] == 400)
+    check("map: a member adds nothing", "ok" not in act(member, action="home", person="I1", place="Oslo, Norway")[1] and "Oslo" not in manager.person("I1")[1])
+
     # Duplicates: two versions of one photo, each with something that the other does not know.
     first = manager.post("/tree/demo/bonsai/photos", {}, ("version-a.jpg", other + b"2"))[1]["xref"]
     second = manager.post("/tree/demo/bonsai/photos", {}, ("version-b.jpg", other + b"3"))[1]["xref"]

@@ -29,9 +29,11 @@ Never write personal data, site addresses or credentials in this file.
 - 0.5.2: one order for the unions everywhere (`orderUnions`): dates, then the order of the families in webtrees. The label of a marriage is below the partner that it is about.
 - 0.5.3: two rings on the unions: linked (marriage), crossed out (divorce), apart (no wedding known).
 - 0.5.4: the children that somebody had with an unknown person, beside other unions, have their own line from the side of the card, marked "?".
+- 0.6.0: map of the places of life: the whole family, one person, their ancestors or descendants; filters; journeys with thin animated arrows (up to 40 people); year by year with a slider; places to locate (search on OpenStreetMap on request, or a click); a form for a new residence.
 
 ## Good to know
 
+- Map: `resources/data/world.json` is drawn at small scale, without any request to another site. Closer, the tiles of the map provider chosen in webtrees are used. Coordinates live in the `place_location` table of webtrees, shared by all its trees, so only an administrator can change them.
 - `src/Photo.php` documents how a photo is stored: standard GEDCOM links and files, and the extra tags `_FACE`, `_BACK`, `_DATE`, `_PLACE`. Nothing is kept outside webtrees.
 - Similar photos are found in the browser (`resources/js/hash.js`), from the thumbnails that webtrees keeps. Nothing is computed or stored on the server.
 - `PhotoEditor` is the only class that writes. The title and the links wait for approval like any webtrees change; new files are accepted at once, as webtrees does.
@@ -46,7 +48,7 @@ Never write personal data, site addresses or credentials in this file.
 ## Next
 
 1. Photos: create a person who is not in the tree yet from a photo. TIFF files.
-2. Timelines, then map, then military journeys.
+2. Timelines, then military journeys.
 3. Installable release (zip).
 
 ## Decisions

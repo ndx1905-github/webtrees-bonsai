@@ -40,6 +40,12 @@ done
 
 php index.php user-setting admin auto_accept 1 >/dev/null
 
+# An administrator of the site, not only of the tree.
+php index.php user owner --create --real-name="Test owner" --email="owner@example.org" --password="$password" >/dev/null
+for setting in verified verified_by_admin canadmin auto_accept; do
+    php index.php user-setting owner "$setting" 1 >/dev/null
+done
+
 mkdir -p data/media
 php -r '
 foreach (["nora" => [0x9d, 0x7a, 0x55], "DSC_0001" => [0x70, 0x80, 0x60], "wedding" => [0x5b, 0x6f, 0x8a]] as $name => [$r, $g, $b]) {

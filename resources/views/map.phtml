@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\BonsaiModule;
+use Bonsai\Http\MapAction;
+use Bonsai\Http\MapData;
+use Bonsai\Http\MapPage;
+use Bonsai\Http\PlaceSuggestions;
+use Bonsai\Style;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Tree;
+
+/**
+ * @var bool         $can_edit
+ * @var bool         $can_locate
+ * @var BonsaiModule $module
+ * @var string       $person
+ * @var Style        $style
+ * @var object|null  $tiles
+ * @var Tree         $tree
+ */
+
+$settings = [
+    'action'    => route(MapAction::class, ['tree' => $tree->name()]),
+    'canEdit'   => $can_edit,
+    'canLocate' => $can_locate,
+    'data'      => route(MapData::class, ['tree' => $tree->name()]),
+    'language'  => I18N::languageTag(),
+    'person'    => $person,
+    'places'    => route(PlaceSuggestions::class, ['tree' => $tree->name()]),
+    'tiles'     => $tiles,
+    'token'     => csrf_token(),
+    'world'     => $module->assetUrl('data/world.json'),
+    'text'      => [
+        'add'        => I18N::translate('Add a place of life'),
+        'all'        => I18N::translate('All the places'),
+        'alone'      => I18N::translate('This person only'),
+        'count'      => I18N::translate('Places: %s', '{count}'),
+        'click'      => I18N::translate('Click the map to choose the position.'),
+        'cancel'     => I18N::translate('Cancel'),
+        'error'      => I18N::translate('The change was not saved. Check your connection, then try again.'),
+        'from'       => I18N::translate('From (year)'),
+        'home'       => I18N::translate('Place'),
+        'journey'    => I18N::translate('Journey of %s', '{name}'),
+        'loadError'  => I18N::translate('The map could not be loaded. Reload the page to try again.'),
+        'locate'     => I18N::translate('Places to put on the map: %s', '{count}'),
+        'locateHelp' => I18N::translate('Choose a place, then search for it or click the map.'),
+        'locateNo'   => I18N::translate('Only an administrator of webtrees can put them on the map.'),
+        'newPlace'   => I18N::translate('New place'),
+        'nobody'     => I18N::translate('Nobody found'),
+        'note'       => I18N::translate('Note'),
+        'nothing'    => I18N::translate('Nothing to show with these settings.'),
+        'notFound'   => I18N::translate('Nothing found. Change the words, or click the map.'),
+        'photos'     => I18N::translate('Photos'),
+        'play'       => I18N::translate('Start'),
+        'pause'      => I18N::translate('Pause'),
+        'person'     => I18N::translate('Person'),
+        'position'   => I18N::translate('Change the position'),
+        'save'       => I18N::translate('Save'),
+        'saveHere'   => I18N::translate('Save this position'),
+        'search'     => I18N::translate('Search on OpenStreetMap'),
+        'searchHelp' => I18N::translate('The name of the place is sent to openstreetmap.org.'),
+        'sourceMap'  => I18N::translate('Map: Natural Earth, present borders'),
+        'title'      => I18N::translate('Places of life'),
+        'to'         => I18N::translate('To (year)'),
+        'undated'    => I18N::translate('Without a date'),
+        'usePlace'   => I18N::translate('Use “%s”', '{place}'),
+        'whole'      => I18N::translate('The whole family'),
+        'years'      => I18N::translate('Check the years.'),
+    ],
+];
+
+$icon = static fn (string $path): string =>
+    '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="' . $path . '"/></svg>';
+
+$kinds = [
+    'birth'    => I18N::translate('Births'),
+    'marriage' => I18N::translate('Marriages'),
+    'home'     => I18N::translate('Residences'),
+    'death'    => I18N::translate('Deaths'),
+    'other'    => I18N::translate('Other events'),
+    'photo'    => I18N::translate('Photos'),
+];
+
+?>
+<div class="bonsai-screen" id="bonsai-places-map" data-settings="<?= e(json_encode($settings, JSON_THROW_ON_ERROR)) ?>">
+    <?= view($module->name() . '::header', ['current' => 'map', 'person' => null, 'style' => $style, 'tree' => $tree, 'url' => route(MapPage::class, ['tree' => $tree->name()])]) ?>
+
+    <form class="bonsai-layers" id="bonsai-layers">
+        <fieldset id="bonsai-scope">
+            <legend><?= I18N::translate('Who') ?></legend>
+            <label><input type="radio" name="who" value="all" checked><span><?= I18N::translate('The whole family') ?></span></label>
+            <?php foreach (['person' => I18N::translate('This person only'), 'parents' => I18N::translate('And their ancestors'), 'children' => I18N::translate('And their descendants')] as $value => $label) : ?>
+                <label hidden><input type="radio" name="who" value="<?= $value ?>"><span><?= $label ?></span></label>
+            <?php endforeach ?>
+        </fieldset>
+        <fieldset>
+            <legend><?= I18N::translate('Show') ?></legend>
+            <?php foreach ($kinds as $value => $label) : ?>
+                <label><input type="checkbox" name="kind" value="<?= $value ?>" checked><span><?= $label ?></span></label>
+            <?php endforeach ?>
+        </fieldset>
+        <div class="bonsai-search">
+            <input type="search" id="bonsai-search" autocomplete="off" aria-label="<?= I18N::translate('Find a person') ?>" placeholder="<?= I18N::translate('Find a person') ?>">
+            <div id="bonsai-results" class="bonsai-results" hidden></div>
+        </div>
+    </form>
+
+    <div class="bonsai-stage">
+        <main id="content" class="bonsai-canvas bonsai-atlas">
+            <canvas id="bonsai-ground" aria-hidden="true"></canvas>
+            <canvas id="bonsai-view" tabindex="0" role="img" aria-label="<?= I18N::translate('Map of the places. Use the arrow keys to move, plus and minus to zoom. The list beside the map holds the same places.') ?>"></canvas>
+            <p id="bonsai-status" class="bonsai-status" role="status"><?= I18N::translate('Loading the map…') ?></p>
+            <div class="bonsai-zoom">
+                <button type="button" data-zoom="in" title="<?= I18N::translate('Zoom in') ?>" aria-label="<?= I18N::translate('Zoom in') ?>"><?= $icon('M10 3V17M3 10H17') ?></button>
+                <button type="button" data-zoom="out" title="<?= I18N::translate('Zoom out') ?>" aria-label="<?= I18N::translate('Zoom out') ?>"><?= $icon('M3 10H17') ?></button>
+                <button type="button" data-zoom="all" title="<?= I18N::translate('All the places') ?>" aria-label="<?= I18N::translate('All the places') ?>"><?= $icon('M3 8V3H8M12 3H17V8M17 12V17H12M8 17H3V12') ?></button>
+            </div>
+            <p class="bonsai-credit" id="bonsai-credit"></p>
+            <div class="bonsai-period">
+                <label><input type="checkbox" id="bonsai-by-year"> <?= I18N::translate('Year by year') ?></label>
+                <button type="button" id="bonsai-play" hidden><?= I18N::translate('Start') ?></button>
+                <input type="range" id="bonsai-year" aria-label="<?= I18N::translate('Year') ?>" hidden>
+                <output id="bonsai-year-now" for="bonsai-year" hidden></output>
+            </div>
+        </main>
+        <aside id="bonsai-panel" class="bonsai-panel bonsai-map-panel" aria-label="<?= I18N::translate('Places') ?>"></aside>
+    </div>
+</div>
+<script src="<?= e($module->assetUrl('js/common.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/geo.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/map.js')) ?>"></script>

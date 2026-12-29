@@ -15,7 +15,7 @@
         const answer = await response.json().catch(() => ({}));
 
         // An expired session answers with a page instead of data.
-        if (!response.ok || !(answer.xref || answer.faces)) {
+        if (!response.ok || !(answer.xref || answer.faces || answer.ok)) {
             throw new Error(answer.error || '');
         }
 
