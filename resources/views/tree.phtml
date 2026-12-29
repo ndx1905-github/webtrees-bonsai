@@ -24,7 +24,7 @@ $settings = [
     'panel'    => route(PersonPanel::class, ['tree' => $tree->name(), 'xref' => 'XREF']),
     'style'    => $style->value,
     'text'     => [
-        'common'   => I18N::translate('Common descendants'),
+        'common'   => I18N::translate('Close family'),
         'date'     => I18N::translate('Date?'),
         'death'    => I18N::translate('Death?'),
         'error'    => I18N::translate('The tree could not be loaded. Reload the page to try again.'),
@@ -36,6 +36,7 @@ $settings = [
         'place'    => I18N::translate('Place?'),
         'private'  => I18N::translate('The details of this person are private.'),
         'source'   => I18N::translate('Source?'),
+        'through'  => I18N::translate('Related through %s', '{name}'),
         'story'    => I18N::translate('A story'),
     ],
 ];
@@ -52,7 +53,7 @@ $icon = static fn (string $path): string =>
 
     <form class="bonsai-layers" id="bonsai-layers">
         <fieldset><legend><?= I18N::translate('View') ?></legend><?= $choice('view', 'tree', I18N::translate('Tree'), true) . $choice('view', 'circle', I18N::translate('Circle')) ?></fieldset>
-        <fieldset><legend><?= I18N::translate('Color by') ?></legend><?= $choice('color', 'branch', I18N::translate('Branches'), true) . $choice('color', 'origin', I18N::translate('Origins')) . $choice('color', 'none', I18N::translate('None')) ?></fieldset>
+        <fieldset><legend><?= I18N::translate('Color by') ?></legend><?= $choice('color', 'branch', I18N::translate('Grandparents'), true) . $choice('color', 'origin', I18N::translate('Origins')) . $choice('color', 'none', I18N::translate('None')) ?></fieldset>
         <fieldset>
             <legend><?= I18N::translate('Markers') ?></legend>
             <label><input type="checkbox" name="photos" checked><span><?= I18N::translate('Photos and stories') ?></span></label>

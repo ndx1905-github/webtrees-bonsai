@@ -78,7 +78,7 @@
         const grandparents = parents(focus).flatMap(parents);
         const starts = grandparents.length ? grandparents : parents(focus);
         starts.slice(0, 6).forEach((start) => {
-            names.push(people[start].surname || people[start].name);
+            names.push(text.through.replace('{name}', people[start].name));
             relatives(start).forEach((id) => {
                 if (branch[id] < 0 && !common.has(id)) {
                     branch[id] = names.length - 1;

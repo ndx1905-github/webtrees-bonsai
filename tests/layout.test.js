@@ -5,7 +5,7 @@ const test = require('node:test');
 const { layout, CARD_WIDTH } = require('../resources/js/layout.js');
 
 /** Invented tree with cousins, second marriages, marriages between branches and unlinked people. */
-function randomTree(size) {
+function randomTree(size, outsiders = 0.6) {
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const people = [];
@@ -18,7 +18,7 @@ function randomTree(size) {
 
         while (singles.length > 1 && people.length < size) {
             const first = singles.splice(Math.floor(random() * singles.length), 1)[0];
-            const partner = random() < 0.6 ? people.push({ birth: people[first].birth }) - 1 : singles.splice(Math.floor(random() * singles.length), 1)[0];
+            const partner = random() < outsiders ? people.push({ birth: people[first].birth }) - 1 : singles.splice(Math.floor(random() * singles.length), 1)[0];
             const children = Array.from({ length: Math.floor(random() * 5) }, () => people.push({ birth: people[first].birth + 28 }) - 1);
             families.push({ partners: [first, partner], children });
             next.push(...children);
@@ -56,6 +56,29 @@ test('a simple family', () => {
     assert.strictEqual(positions[0].y, positions[1].y);
     assert.ok(positions[2].y > positions[0].y);
     assert.ok(Math.abs((positions[0].x + positions[1].x) - (positions[2].x + positions[3].x)) < 2, 'parents are centered');
+});
+
+test('brothers and sisters stand together, with their partners', () => {
+    const between = (result, children, allowed) => {
+        const row = result.rows[result.positions[children[0]].level].members;
+        const places = children.map((id) => row.indexOf(id));
+
+        return row.slice(Math.min(...places), Math.max(...places) + 1).every((id) => allowed.has(id));
+    };
+
+    // Two sets of three siblings, joined by a couple: 5 and 6 marry.
+    const joined = checkTree(Array.from({ length: 10 }, (_, id) => ({ birth: id < 4 ? 1900 : 1930 + id })), [
+        { partners: [0, 1], children: [4, 5, 7] }, { partners: [2, 3], children: [6, 8, 9] }, { partners: [5, 6], children: [] },
+    ]);
+    assert.ok(between(joined, [4, 5, 7], new Set([4, 5, 7])));
+    assert.ok(between(joined, [6, 8, 9], new Set([6, 8, 9])));
+
+    const { people, families } = randomTree(2000, 1);
+    const result = checkTree(people, families);
+    families.filter((family) => family.children.length > 1).forEach((family) => {
+        const partners = families.filter((other) => other.partners.some((id) => family.children.includes(id))).flatMap((other) => other.partners);
+        assert.ok(between(result, family.children, new Set([...family.children, ...partners])));
+    });
 });
 
 test('unusual data', () => {

@@ -2,8 +2,8 @@
  * Places every person of a family tree, whatever its shape: several partners, cousins, missing parents,
  * marriages between relatives, unconnected branches.
  *
- * One row per generation. Partners stand side by side. Within a row, people are ordered to stay close
- * to their parents and children. No dependency on the page: this file can run in Node for the tests.
+ * One row per generation. Partners stand side by side, and so do brothers and sisters. Within a row, families
+ * are ordered to stay close to their parents and children. No dependency on the page: this file can run in Node for the tests.
  */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
@@ -126,8 +126,130 @@
         return blocks;
     }
 
+    /**
+     * Brothers and sisters always stand together, with their partners.
+     *
+     * A couple may join two sets of siblings: it then stands between them. Each set has two ends, so the sets
+     * form chains. When somebody would need a third end, the couple stays with one of the two sets.
+     */
+    function makeChains(people, families, blocks) {
+        const sets = new Map();
+
+        blocks.forEach((block) => {
+            block.sets = [];
+            block.members.forEach((id) => {
+                const f = people[id].childOf[0];
+
+                if (f === undefined) {
+                    return;
+                }
+
+                // Half-siblings belong to the same set: their parents are in the same block.
+                const parent = families[f].partners.length ? people[families[f].partners[0]].block : families[f];
+                const key = sets.get(parent) || sets.set(parent, new Map()).get(parent);
+                const set = key.get(block.row) || key.set(block.row, { blocks: [], joints: [] }).get(block.row);
+
+                if (!block.sets.includes(set)) {
+                    block.sets.push(set);
+                    set.blocks.push(block);
+                    set.family = f;
+                }
+            });
+        });
+
+        // Somebody without siblings is free to stand anywhere.
+        blocks.forEach((block) => {
+            block.sets = block.sets.filter((set) => set.blocks.length > 1);
+        });
+
+        const root = (set) => (set.root ? root(set.root) : set);
+
+        blocks.filter((block) => block.sets.length > 1)
+            .sort((a, b) => b.direct - a.direct || Math.min(...b.sets.map((set) => set.blocks.length)) - Math.min(...a.sets.map((set) => set.blocks.length)))
+            .forEach((block) => {
+                const open = block.sets.filter((set) => set.joints.length < 2);
+                const first = open[0] || block.sets[0];
+                const second = open.find((set) => root(set) !== root(first));
+                const kept = open.length && second ? [first, second] : [first];
+                block.sets.filter((set) => !kept.includes(set)).forEach((set) => {
+                    set.blocks = set.blocks.filter((other) => other !== block);
+                });
+                block.sets = kept;
+
+                if (kept.length > 1) {
+                    root(second).root = root(first);
+                    first.joints.push(block);
+                    second.joints.push(block);
+                }
+            });
+
+        const age = (block, set) => {
+            const child = block.members.find((id) => people[id].childOf.some((f) => families[f].children.includes(id) && set.blocks.includes(people[id].block)));
+
+            return people[child].birth || 0;
+        };
+        const chains = [];
+        const done = new Set();
+        const all = [...new Set(blocks.flatMap((block) => block.sets))];
+
+        // Starts from an end of each chain.
+        all.sort((a, b) => a.joints.length - b.joints.length).forEach((first) => {
+            if (done.has(first)) {
+                return;
+            }
+
+            const parts = [];
+            let joint = null;
+
+            for (let set = first; set;) {
+                done.add(set);
+                const next = set.joints.find((block) => block !== joint);
+                const known = set.blocks.filter((block) => !set.joints.includes(block));
+                const free = known.filter((block) => age(block, set)).sort((a, b) => age(a, set) - age(b, set));
+                // Unknown dates stay next to the person that comes before them in the family.
+                known.forEach((block, index) => free.includes(block) || free.splice(index ? free.indexOf(known[index - 1]) + 1 : 0, 0, block));
+                parts.push(free);
+                next && parts.push([next]);
+                joint = next;
+                set = next && next.sets.find((other) => !done.has(other));
+            }
+
+            chains.push({ row: first.blocks[0].row, parts, turned: false });
+        });
+
+        const placed = new Set(chains.flatMap((chain) => chain.parts.flat()));
+        blocks.filter((block) => !placed.has(block)).forEach((block) => chains.push({ row: block.row, parts: [[block]], turned: false }));
+        chains.forEach((chain) => {
+            chain.width = chain.parts.flat().reduce((sum, block) => sum + block.width, 0);
+            chain.parts.flat().forEach((block) => {
+                block.chain = chain;
+            });
+        });
+
+        return chains;
+    }
+
+    /** The blocks of a chain, from left to right. Turning a chain does not change the order of the ages. */
+    const blocksOf = (chain, turned = chain.turned) => (turned ? chain.parts.slice().reverse() : chain.parts).flat();
+
     function layoutGroup(people, families, group) {
         const blocks = makeBlocks(people, families, group);
+        const direct = new Set();
+        const ancestors = [group[0]];
+
+        while (ancestors.length) {
+            const id = ancestors.pop();
+
+            if (!direct.has(id)) {
+                direct.add(id);
+                people[id].childOf.forEach((f) => ancestors.push(...families[f].partners));
+            }
+        }
+
+        blocks.forEach((block) => {
+            block.direct = block.members.some((id) => direct.has(id)) ? 1 : 0;
+        });
+        makeChains(people, families, blocks);
         const top = Math.min(...blocks.map((block) => block.row));
         const rows = [];
 
@@ -164,20 +286,21 @@
 
             seen.add(block);
             pending.pop();
-            rows[block.level].push(block);
+            rows[block.level].includes(block.chain) || rows[block.level].push(block.chain);
             block.members.flatMap((id) => people[id].parentsOf).concat(block.members.flatMap((id) => people[id].childOf))
                 .flatMap((f) => families[f].children).map((id) => people[id].block).reverse()
                 .forEach((child) => seen.has(child) || pending.push(child));
         }
 
-        blocks.filter((block) => !seen.has(block)).forEach((block) => rows[block.level].push(block));
+        blocks.filter((block) => !seen.has(block)).forEach((block) => rows[block.level].includes(block.chain) || rows[block.level].push(block.chain));
 
+        const put = (row, start) => row.flatMap((chain) => blocksOf(chain)).reduce((x, block) => {
+            block.x = x;
+
+            return x + block.width;
+        }, start);
         const pack = () => rows.forEach((row) => {
-            let x = -row.reduce((sum, block) => sum + block.width, 0) / 2;
-            row.forEach((block) => {
-                block.x = x;
-                x += block.width;
-            });
+            put(row, -row.reduce((sum, chain) => sum + chain.width, 0) / 2);
         });
 
         /** Where the relatives of a block would like it to be. */
@@ -214,6 +337,20 @@
                 return;
             }
 
+            // A couple between two sets of siblings: each partner on the side of their own.
+            if (block.sets.length > 1) {
+                const order = blocksOf(block.chain);
+                const before = order[order.indexOf(block) - 1];
+                const parents = (id) => people[id].childOf.flatMap((f) => families[f].partners);
+                const same = (id) => before.members.some((other) => parents(other).some((parent) => parents(id).some((mine) => people[mine].block === people[parent].block)));
+
+                if (before && !same(block.members[0]) && same(block.members[1])) {
+                    block.members.reverse();
+                }
+
+                return;
+            }
+
             const [left, right] = block.members.map((id) => {
                 const known = people[id].childOf.map((f) => families[f]).filter((family) => family.partners.length);
 
@@ -231,7 +368,7 @@
             const cost = length();
 
             if (cost < best.cost) {
-                best = { cost, rows: rows.map((row) => row.slice()), members: new Map(blocks.map((block) => [block, block.members.slice()])) };
+                best = { cost, rows: rows.map((row) => row.slice()), turned: new Map(rows.flat().map((chain) => [chain, chain.turned])), members: new Map(blocks.map((block) => [block, block.members.slice()])) };
             }
         };
         remember();
@@ -240,16 +377,31 @@
             const down = sweep % 2 === 0;
             const levels = [...rows.keys()];
             (down ? levels : levels.reverse()).forEach((level) => {
-                rows[level].forEach((block) => {
-                    const x = wish(block, down, !down);
-                    block.key = x === null ? block.x : x;
+                const start = Math.min(...rows[level].map((chain) => blocksOf(chain)[0].x));
+                rows[level].forEach((chain) => {
+                    const wishes = new Map(blocksOf(chain).map((block) => [block, wish(block, down, !down)]));
+                    const compare = (turned) => {
+                        const gaps = [];
+                        blocksOf(chain, turned).reduce((x, block) => {
+                            wishes.get(block) !== null && gaps.push(wishes.get(block) - x);
+
+                            return x + block.width;
+                        }, 0);
+                        const key = gaps.length ? mean(gaps) : null;
+
+                        return { key, cost: gaps.reduce((sum, gap) => sum + Math.abs(gap - key), 0) };
+                    };
+                    const straight = compare(false);
+                    const turned = compare(true);
+
+                    if (Math.abs(straight.cost - turned.cost) > 1) {
+                        chain.turned = turned.cost < straight.cost;
+                    }
+
+                    chain.key = straight.key === null ? blocksOf(chain)[0].x + chain.width / 2 : (chain.turned ? turned : straight).key + chain.width / 2;
                 });
                 rows[level].sort((a, b) => a.key - b.key);
-                let x = Math.min(...rows[level].map((block) => block.x));
-                rows[level].forEach((block) => {
-                    block.x = x;
-                    x += block.width;
-                });
+                put(rows[level], start);
             });
             orientCouples();
             pack();
@@ -259,10 +411,16 @@
         best.rows.forEach((row, level) => {
             rows[level] = row;
         });
+        best.turned.forEach((turned, chain) => {
+            chain.turned = turned;
+        });
         best.members.forEach((members, block) => {
             block.members = members;
         });
         pack();
+        rows.forEach((row, level) => {
+            rows[level] = row.flatMap((chain) => blocksOf(chain));
+        });
 
         for (let sweep = 0; sweep < 60; sweep++) {
             const mode = sweep % 3;
