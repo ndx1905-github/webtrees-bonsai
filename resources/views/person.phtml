@@ -3,15 +3,15 @@
 declare(strict_types=1);
 
 use Bonsai\Http\PersonPage;
-use Bonsai\Http\StyleAction;
+use Bonsai\BonsaiModule;
 use Bonsai\PersonPresenter;
 use Bonsai\Reliability;
 use Bonsai\Style;
-use Fisharebest\Webtrees\Http\RequestHandlers\TreePage;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Tree;
 
 /**
+ * @var BonsaiModule    $module
  * @var PersonPresenter $page
  * @var Style           $style
  * @var Tree            $tree
@@ -27,20 +27,7 @@ $events     = $page->events();
 $places     = $page->places();
 
 ?>
-<header class="bonsai-header">
-    <p class="bonsai-brand"><a href="<?= e(route(TreePage::class, ['tree' => $tree->name()])) ?>"><?= e($tree->title()) ?></a></p>
-    <form class="bonsai-style" method="post" action="<?= e(route(StyleAction::class, ['tree' => $tree->name()])) ?>">
-        <?= csrf_field() ?>
-        <input type="hidden" name="url" value="<?= e(PersonPage::url($person)) ?>">
-        <label for="bonsai-style"><?= I18N::translate('Style') ?></label>
-        <select id="bonsai-style" name="style">
-            <?php foreach (Style::cases() as $case) : ?>
-                <option value="<?= e($case->value) ?>" <?= $case === $style ? 'selected' : '' ?>><?= $case->label() ?></option>
-            <?php endforeach ?>
-        </select>
-        <button type="submit"><?= I18N::translate('Apply') ?></button>
-    </form>
-</header>
+<?= view($module->name() . '::header', ['current' => 'person', 'person' => $person, 'style' => $style, 'tree' => $tree, 'url' => PersonPage::url($person)]) ?>
 
 <main id="content" class="bonsai-person">
     <div class="bonsai-side">

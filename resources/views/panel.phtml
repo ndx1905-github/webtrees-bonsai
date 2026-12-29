@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\Http\PersonPage;
+use Bonsai\PersonPresenter;
+use Fisharebest\Webtrees\I18N;
+
+/**
+ * @var PersonPresenter $page
+ */
+
+$person     = $page->person;
+$portrait   = $page->portrait();
+$occupation = $page->occupation();
+$stories    = $page->stories();
+$photos     = $page->photos();
+$events     = $page->events()->filter(static fn ($fact): bool => $fact->date()->isOK());
+
+?>
+<div class="bonsai-panel-head">
+    <div class="bonsai-print">
+        <?php if ($portrait !== null) : ?>
+            <?= $portrait->displayImage(280, 280, 'crop', ['class' => 'bonsai-portrait', 'alt' => '']) ?>
+        <?php else : ?>
+            <svg class="bonsai-portrait" viewBox="0 0 100 100" aria-hidden="true"><path d="M10 100C12 74 31 68 50 68s38 6 40 32z"/><ellipse cx="50" cy="42" rx="18" ry="22"/></svg>
+        <?php endif ?>
+    </div>
+    <div>
+        <h2 tabindex="-1"><?= $person->fullName() ?></h2>
+        <p><?= $person->lifespan() ?><?= $occupation === '' ? '' : '<br>' . e($occupation) ?></p>
+    </div>
+</div>
+
+<?php if ($stories->isNotEmpty()) : ?>
+    <div class="bonsai-story bonsai-excerpt"><?= $stories->first() ?></div>
+<?php endif ?>
+
+<?php if ($photos->isNotEmpty()) : ?>
+    <div class="bonsai-photos">
+        <?php foreach ($photos->take(3) as $photo) : ?>
+            <a class="bonsai-print" href="<?= e($photo->imageUrl(1600, 1600, 'contain')) ?>"><img src="<?= e($photo->imageUrl(240, 180, 'crop')) ?>" width="240" height="180" alt="<?= e(strip_tags($photo->media()->fullName())) ?>"></a>
+        <?php endforeach ?>
+    </div>
+<?php endif ?>
+
+<?php if ($events->isNotEmpty()) : ?>
+    <ul class="bonsai-brief">
+        <?php foreach ($events->take(6) as $fact) : ?>
+            <li><strong><?= $fact->date()->gregorianYear() ?: '' ?></strong> <span><?= $fact->label() ?><?= $fact->place()->gedcomName() === '' ? '' : ' · ' . $fact->place()->shortName() ?></span></li>
+        <?php endforeach ?>
+    </ul>
+<?php endif ?>
+
+<p class="bonsai-actions">
+    <a class="bonsai-button" href="<?= e(PersonPage::url($person)) ?>"><?= I18N::translate('Full page') ?></a>
+    <button type="button" class="bonsai-button bonsai-button-light" data-center><?= I18N::translate('Center the tree') ?></button>
+</p>

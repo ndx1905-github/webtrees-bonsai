@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Bonsai;
 
 use Bonsai\Http\PersonPage;
+use Bonsai\Http\PersonPanel;
 use Bonsai\Http\StyleAction;
+use Bonsai\Http\TreeData;
+use Bonsai\Http\TreePage;
 use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\Http\Middleware\AuthMember;
 use Fisharebest\Webtrees\I18N;
@@ -33,7 +36,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.1.0';
+    public const string VERSION = '0.2.0';
 
     public function boot(): void
     {
@@ -41,6 +44,18 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
 
         $members_only = ['middleware' => [AuthMember::class]];
         $routes       = Registry::routeFactory()->routeMap();
+
+        $routes
+            ->get(TreePage::class, '/tree/{tree}/bonsai', new TreePage($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(TreeData::class, '/tree/{tree}/bonsai/data', new TreeData($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(PersonPanel::class, '/tree/{tree}/bonsai/panel/{xref}', new PersonPanel($this))
+            ->extras($members_only);
 
         $routes
             ->get(PersonPage::class, '/tree/{tree}/bonsai/person/{xref}', new PersonPage($this))
@@ -96,21 +111,12 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
         return 1;
     }
 
-    /**
-     * Opens Bonsai on the person linked to the user's account, or on the default person of the tree.
-     */
     public function getMenu(Tree $tree): Menu|null
     {
         if (!Auth::isMember($tree)) {
             return null;
         }
 
-        $person = $tree->significantIndividual(Auth::user());
-
-        if (!$person->canShow()) {
-            return null;
-        }
-
-        return new Menu($this->title(), PersonPage::url($person), 'menu-bonsai');
+        return new Menu($this->title(), route(TreePage::class, ['tree' => $tree->name()]), 'menu-bonsai');
     }
 }

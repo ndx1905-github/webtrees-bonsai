@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Bonsai;
+
+use Bonsai\Http\PersonPage;
+use Fisharebest\Webtrees\DB;
+use Fisharebest\Webtrees\Family;
+use Fisharebest\Webtrees\Individual;
+use Fisharebest\Webtrees\Registry;
+use Fisharebest\Webtrees\Tree;
+
+use function array_filter;
+use function array_pop;
+use function array_values;
+use function count;
+use function explode;
+use function html_entity_decode;
+use function preg_match;
+use function str_replace;
+use function strip_tags;
+use function strtok;
+use function trim;
+
+use const ENT_HTML5;
+use const ENT_QUOTES;
+
+/**
+ * The whole family tree, as compact data for the browser.
+ *
+ * Contains only what the current user may see: people whose name is private are left out,
+ * and people whose details are private only have a name.
+ */
+final class TreePresenter
+{
+    /** @var array<string,int> Position in the list, by record identifier */
+    private array $positions = [];
+
+    public function __construct(private readonly Tree $tree)
+    {
+    }
+
+    /**
+     * @return array{people:array<int,array<string,mixed>>,families:array<int,array{partners:array<int,int>,children:array<int,int>}>}
+     */
+    public function data(): array
+    {
+        $people = [];
+
+        $individuals = DB::table('individuals')
+            ->where('i_file', '=', $this->tree->id())
+            ->orderBy('i_id')
+            ->select(['individuals.*'])
+            ->get()
+            ->map(Registry::individualFactory()->mapper($this->tree))
+            ->filter(static fn (Individual $person): bool => $person->canShowName());
+
+        foreach ($individuals as $person) {
+            $this->positions[$person->xref()] = count($people);
+            $people[] = $this->person($person);
+        }
+
+        $families = DB::table('families')
+            ->where('f_file', '=', $this->tree->id())
+            ->orderBy('f_id')
+            ->select(['families.*'])
+            ->get()
+            ->map(Registry::familyFactory()->mapper($this->tree))
+            ->filter(fn (Family $family): bool => $family->canShow() || $this->tree->getPreference('SHOW_PRIVATE_RELATIONSHIPS') === '1')
+            ->map(fn (Family $family): array => [
+                'partners' => $this->positionsOf($family->spouses()->all()),
+                'children' => $this->positionsOf($family->children()->all()),
+            ])
+            ->filter(static fn (array $family): bool => count($family['partners']) + count($family['children']) > 1)
+            ->values()
+            ->all();
+
+        return ['people' => $people, 'families' => $families];
+    }
+
+    /**
+     * @param array<Individual> $people
+     *
+     * @return array<int,int>
+     */
+    private function positionsOf(array $people): array
+    {
+        $positions = [];
+
+        foreach ($people as $person) {
+            $position = $this->positions[$person->xref()] ?? null;
+
+            if ($position !== null) {
+                $positions[$position] = $position;
+            }
+        }
+
+        return array_values($positions);
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function person(Individual $person): array
+    {
+        $name  = self::plain($person->fullName());
+        $names = $person->getAllNames()[$person->getPrimaryName()] ?? [];
+        $given = str_replace('*', '', (string) ($names['givn'] ?? ''));
+        $first = $given === '' || $given === Individual::PRAENOMEN_NESCIO ? '…' : (string) strtok($given, ' ');
+
+        if (!$person->canShow()) {
+            return ['id' => $person->xref(), 'name' => $name, 'first' => $first, 'private' => true];
+        }
+
+        $page     = new PersonPresenter($person);
+        $portrait = $page->portrait();
+        $photos   = $person->facts(['OBJE'], false, null, true)->count();
+        $birth    = $person->getBirthDate();
+        $death    = $person->getDeathDate();
+        $places   = explode(', ', $person->getBirthPlace()->gedcomName());
+        $sourced  = $person->facts(['SOUR'], false, null, true)->isNotEmpty()
+            || $page->events()->contains(static fn ($fact): bool => preg_match('/\n2 SOUR /', $fact->gedcom()) === 1);
+
+        return array_filter([
+            'id'      => $person->xref(),
+            'name'    => $name,
+            'first'   => $first,
+            'surname' => trim((string) ($names['surn'] ?? ''), '@N. '),
+            'birth'   => $birth->isOK() ? $birth->gregorianYear() : 0,
+            'life'    => self::plain($person->lifespan()),
+            'origin'  => trim((string) array_pop($places)),
+            'photos'  => $photos,
+            'story'   => $person->facts(['NOTE'], false, null, true)->isNotEmpty(),
+            'image'   => $portrait === null ? '' : html_entity_decode($portrait->imageUrl(216, 186, 'crop'), ENT_QUOTES | ENT_HTML5),
+            'url'     => PersonPage::url($person),
+            'missing' => array_values(array_filter([
+                $birth->isOK() ? '' : 'date',
+                $person->getBirthPlace()->gedcomName() === '' ? 'place' : '',
+                $portrait === null ? 'photo' : '',
+                $sourced ? '' : 'source',
+                $person->isDead() && !$death->isOK() ? 'death' : '',
+            ])),
+        ]);
+    }
+
+    private static function plain(string $html): string
+    {
+        return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
+    }
+}
