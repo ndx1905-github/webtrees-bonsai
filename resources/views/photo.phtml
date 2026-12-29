@@ -33,6 +33,8 @@ $back  = $photo->back();
 $settings = [
     'action'  => route(PhotoAction::class, ['tree' => $tree->name(), 'xref' => $media->xref()]),
     'canEdit' => $can_edit,
+    'file'    => pathinfo($front->filename(), PATHINFO_FILENAME),
+    'image'   => html_entity_decode($front->downloadUrl('inline'), ENT_QUOTES | ENT_HTML5),
     'data'    => $data,
     'people'  => $can_edit ? route(TreeData::class, ['tree' => $tree->name()]) : '',
     'places'  => route(AutoCompletePlace::class, ['tree' => $tree->name()]),
@@ -47,6 +49,7 @@ $settings = [
         'child'      => I18N::translate('Child of %s', '{name}'),
         'date'       => I18N::translate('This date is not valid.'),
         'dead'       => I18N::translate('Already dead'),
+        'delete'     => I18N::translate('Delete this photo? The names, date, place and text of the back are deleted with it. The people stay in the tree.'),
         'detach'     => I18N::translate('Detach'),
         'error'      => I18N::translate('The change was not saved. Check your connection, then try again.'),
         'face'       => I18N::translate('Face'),
@@ -97,6 +100,11 @@ $settings = [
                 <?php endif ?>
                 <button type="button" id="bonsai-names"><?= I18N::translate('Hide the names') ?></button>
                 <?php if ($can_edit) : ?>
+                    <?php if ($can_upload && !$front->isExternal()) : ?>
+                        <button type="button" data-turn="270">↺ <?= I18N::translate('Rotate left') ?></button>
+                        <button type="button" data-turn="90">↻ <?= I18N::translate('Rotate right') ?></button>
+                        <button type="button" id="bonsai-turn-save" hidden><?= I18N::translate('Save the rotation') ?></button>
+                    <?php endif ?>
                     <button type="button" id="bonsai-add"><?= I18N::translate('Add a face') ?></button>
                 <?php endif ?>
                 <a href="<?= e($front->downloadUrl('inline')) ?>"><?= I18N::translate('Original image') ?></a>
@@ -161,6 +169,26 @@ $settings = [
                     <h2><?= I18N::translate('Text on the back') ?></h2>
                     <p class="bonsai-written"><?= e($photo->transcript()) ?></p>
                 </section>
+            <?php endif ?>
+
+            <?php if ($photo->versions()->isNotEmpty()) : ?>
+                <section class="bonsai-card">
+                    <h2><?= I18N::translate('Other versions') ?></h2>
+                    <ul class="bonsai-versions">
+                        <?php foreach ($photo->versions() as $version) : ?>
+                            <li>
+                                <a href="<?= e($version->downloadUrl('inline')) ?>"><img src="<?= e($version->imageUrl(480, 480, 'contain')) ?>" alt="<?= I18N::translate('Other version of the photo') ?>"></a>
+                                <?php if ($can_edit) : ?>
+                                    <button type="button" data-version="<?= e($version->filename()) ?>"><?= I18N::translate('Show this version') ?></button>
+                                <?php endif ?>
+                            </li>
+                        <?php endforeach ?>
+                    </ul>
+                </section>
+            <?php endif ?>
+
+            <?php if ($can_edit) : ?>
+                <button type="button" class="bonsai-delete" id="bonsai-delete" data-next="<?= e($next !== null ? PhotoPage::url($next->media) : route(PhotosPage::class, ['tree' => $tree->name()])) ?>"><?= I18N::translate('Delete this photo') ?></button>
             <?php endif ?>
 
             <p class="bonsai-classic"><a href="<?= e($media->url()) ?>"><?= I18N::translate('Open in the classic view') ?></a></p>

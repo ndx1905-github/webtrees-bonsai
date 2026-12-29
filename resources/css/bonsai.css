@@ -187,6 +187,9 @@
 .bonsai-queue button, .bonsai-tools > *, .bonsai-photo .bonsai-list button { display: inline-block; min-height: 44px; padding: .5rem 1rem; border: 1px solid currentcolor; border-radius: var(--radius); background: transparent; color: inherit; font: 600 1rem/1.5 var(--text); text-decoration: none; cursor: pointer; }
 .bonsai-twin { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .bonsai-twin img { display: block; width: 144px; height: 108px; }
+.bonsai-twin { flex: 1 0 100%; }
+.bonsai-twin p { flex: 1 1 16rem; margin: 0; }
+.bonsai-queue .bonsai-advised { border-color: var(--action); background: var(--action); color: var(--action-ink); }
 .bonsai-library .bonsai-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .bonsai-library .bonsai-actions .bonsai-button { flex: 0 1 auto; }
 
@@ -221,6 +224,43 @@ button.bonsai-face { touch-action: none; }
 .bonsai-photo .bonsai-list li > span { display: flex; flex-wrap: wrap; gap: .4rem; }
 .bonsai-photo .bonsai-list button { padding: .4rem .8rem; font-size: .9rem; }
 .bonsai-written { margin: 0; white-space: pre-line; }
+
+/* Written like this to win over the color of the links. */
+.bonsai .bonsai-together a.bonsai-button-light { color: var(--ink); text-decoration: none; }
+.bonsai-delete { justify-self: start; min-height: 44px; padding: .5rem 1rem; border: 1px solid currentcolor; border-radius: var(--radius); background: transparent; color: inherit; font: 600 1rem/1.5 var(--text); cursor: pointer; }
+
+/* Duplicates */
+.bonsai .bonsai-button-page { background: transparent; border-color: currentcolor; color: var(--page-ink); }
+.bonsai-library-head .bonsai-button-page + .bonsai-file { margin-left: 0; }
+.bonsai-groups { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.bonsai-groups button { padding: 4px; border: 0; background: var(--card); cursor: pointer; }
+.bonsai-groups button[aria-pressed=true] { outline: 3px solid var(--select); }
+.bonsai-groups img { display: block; width: 84px; height: 64px; object-fit: cover; }
+.bonsai-duplicate { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1.5rem; }
+.bonsai-duel { flex: 3 1 34rem; min-width: 0; }
+.bonsai-duel-view { position: relative; height: min(66vh, 40rem); overflow: hidden; background: #16181b; cursor: zoom-in; }
+.bonsai-duel-view.bonsai-zoomed { cursor: zoom-out; }
+.bonsai-duel-view div { position: absolute; inset: 0; }
+.bonsai-duel-view img { width: 100%; height: 100%; object-fit: contain; }
+.bonsai-duel-view::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; background: #ffd98a; pointer-events: none; }
+.bonsai-duel-names { display: flex; justify-content: space-between; gap: 1rem; margin: .5rem 0; font-weight: 600; }
+.bonsai-duel input[type=range] { width: 100%; height: 44px; accent-color: var(--select); cursor: ew-resize; }
+.bonsai-choice { flex: 1 1 21rem; min-width: 0; display: grid; gap: 1rem; }
+.bonsai-candidates { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.bonsai-candidates label { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: .25rem .9rem; padding: .6rem; border: 2px solid var(--rule); cursor: pointer; }
+.bonsai-candidates label:has(:checked) { border-color: var(--action); }
+.bonsai-candidates label:focus-within { outline: 3px solid var(--focus); }
+.bonsai-candidates input { position: absolute; opacity: 0; }
+.bonsai-candidates img { grid-row: span 6; width: 96px; height: 96px; object-fit: contain; background: var(--silhouette-bg); }
+.bonsai-candidates span { font-size: .9rem; overflow-wrap: anywhere; }
+.bonsai-candidates .bonsai-best { justify-self: start; padding: .05rem .6rem; background: var(--action); color: var(--action-ink); font-weight: 700; }
+.bonsai-meter { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: .5rem; }
+.bonsai-meter i { height: 8px; background: linear-gradient(to right, var(--action) var(--value), var(--rule) var(--value)); }
+.bonsai-choice .bonsai-button { flex: none; width: 100%; }
+.bonsai-versions { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.bonsai-versions li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.bonsai-versions img { display: block; width: 120px; height: 90px; object-fit: contain; background: var(--silhouette-bg); }
+.bonsai-versions button { min-height: 44px; padding: .4rem .8rem; border: 1px solid currentcolor; border-radius: var(--radius); background: transparent; color: inherit; font: 600 .9rem var(--text); cursor: pointer; }
 
 @media (max-width: 56rem) {
     .bonsai-screen { height: auto; }

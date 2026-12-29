@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bonsai;
 
+use Bonsai\Http\DuplicatesAction;
+use Bonsai\Http\DuplicatesPage;
 use Bonsai\Http\PersonPage;
 use Bonsai\Http\PersonPanel;
 use Bonsai\Http\PhotoAction;
@@ -45,7 +47,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.3.7';
+    public const string VERSION = '0.4.0';
 
     public function boot(): void
     {
@@ -57,6 +59,8 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
             'OBJE:_BACK:NOTE' => new SubmitterText(I18N::translate('Text on the back')),
             'OBJE:_DATE'      => new DateValue(I18N::translate('Date')),
             'OBJE:_FACE'      => new CustomElement(I18N::translate('Face to name')),
+            'OBJE:_DIFFERENT' => new CustomElement(I18N::translate('Similar, but another photo')),
+            'OBJE:_VERSION'   => new CustomElement(I18N::translate('Other version of the photo')),
             'OBJE:_PLACE'     => new PlaceName(I18N::translate('Place')),
             'INDI:OBJE:_FACE' => new CustomElement(I18N::translate('Position of the face')),
         ]);
@@ -90,6 +94,14 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
 
         // The handlers check each record; this only turns away the users who can edit nothing.
         $editors_only = ['middleware' => [AuthEditor::class]];
+
+        $routes
+            ->get(DuplicatesPage::class, '/tree/{tree}/bonsai/duplicates', new DuplicatesPage($this))
+            ->extras($editors_only);
+
+        $routes
+            ->post(DuplicatesAction::class, '/tree/{tree}/bonsai/duplicates', new DuplicatesAction($this))
+            ->extras($editors_only);
 
         $routes
             ->post(PhotoUpload::class, '/tree/{tree}/bonsai/photos', new PhotoUpload($this))

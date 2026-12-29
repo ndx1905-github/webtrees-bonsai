@@ -36,7 +36,7 @@ use const UPLOAD_ERR_INI_SIZE;
 use const UPLOAD_ERR_OK;
 
 /**
- * Receives one image: a new photo, or the back of a photo that already exists.
+ * Receives one image: a new photo, the back of a photo that already exists, or a better version of it.
  */
 final class PhotoUpload implements RequestHandlerInterface
 {
@@ -56,6 +56,7 @@ final class PhotoUpload implements RequestHandlerInterface
         $tree  = Validator::attributes($request)->tree();
         $user  = Validator::attributes($request)->user();
         $front = Validator::parsedBody($request)->string('front', '');
+        $old   = Validator::parsedBody($request)->string('replaces', '');
         $file  = $request->getUploadedFiles()['file'] ?? null;
 
         Auth::checkComponentAccess($this->module, ModuleMenuInterface::class, $tree, $user);
@@ -85,7 +86,10 @@ final class PhotoUpload implements RequestHandlerInterface
         $editor = Registry::container()->get(PhotoEditor::class);
         $name   = (string) $file->getClientFilename();
 
-        if ($front !== '') {
+        if ($old !== '') {
+            $media = Auth::checkMediaAccess(Registry::mediaFactory()->make($old, $tree), true);
+            $editor->addVersion($media, $name, $extension, $contents, Validator::parsedBody($request)->isInArray([0, 90, 180, 270])->integer('turn', 0));
+        } elseif ($front !== '') {
             $media = Auth::checkMediaAccess(Registry::mediaFactory()->make($front, $tree), true);
 
             if ((new Photo($media))->fact(Photo::BACK) !== null) {

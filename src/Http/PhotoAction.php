@@ -84,6 +84,15 @@ final class PhotoAction implements RequestHandlerInterface
                 $editor->linkEvent($media, $body->string('event'), $body->boolean('linked', false));
                 break;
 
+            case 'delete':
+                $editor->delete($media);
+
+                return response(['xref' => $media->xref()]);
+
+            case 'version':
+                $editor->showVersion($media, $body->string('file'));
+                break;
+
             case 'transcript':
                 $editor->setTranscript($media, $body->string('transcript'));
                 break;

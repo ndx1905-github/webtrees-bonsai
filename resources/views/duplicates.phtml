@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\BonsaiModule;
+use Bonsai\Http\DuplicatesAction;
+use Bonsai\Http\DuplicatesPage;
+use Bonsai\Http\PhotosPage;
+use Bonsai\Style;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Tree;
+
+/**
+ * @var string                         $chosen
+ * @var BonsaiModule                   $module
+ * @var array<int,array<string,mixed>> $photos
+ * @var Style                          $style
+ * @var Tree                           $tree
+ */
+
+$settings = [
+    'action'   => route(DuplicatesAction::class, ['tree' => $tree->name()]),
+    'chosen'   => array_values(array_filter(explode('.', $chosen))),
+    'language' => I18N::languageTag(),
+    'photos'   => $photos,
+    'token'    => csrf_token(),
+    'text'     => [
+        'back'       => I18N::translate('has a back'),
+        'best'       => I18N::translate('Best rendering'),
+        'contrast'   => I18N::translate('Contrast'),
+        'done'       => I18N::translate('Everything is sorted.'),
+        'error'      => I18N::translate('The change was not saved. Check your connection, then try again.'),
+        'framing'    => I18N::translate('Framed differently: check the frames of the faces afterwards.'),
+        'left'       => I18N::translate('Groups to sort: %s', '{count}'),
+        'merged'     => I18N::translate('Merged.'),
+        'none'       => I18N::translate('No duplicate found.'),
+        'person'     => I18N::plural('%s person', '%s people', 1, '{count}'),
+        'people'     => I18N::plural('%s person', '%s people', 2, '{count}'),
+        'pixels'     => I18N::translate('%s pixels', '{size}'),
+        'reading'    => I18N::translate('Reading the photos: %s', '{count}'),
+        'saving'     => I18N::translate('Saving…'),
+        'saved'      => I18N::translate('Saved'),
+        'sharpness'  => I18N::translate('Sharpness'),
+        'unreadable' => I18N::translate('This image cannot be read.'),
+        'version'    => I18N::translate('Version %s', '{number}'),
+    ],
+];
+
+?>
+<?= view($module->name() . '::header', ['current' => 'photo', 'person' => null, 'style' => $style, 'tree' => $tree, 'url' => route(DuplicatesPage::class, ['tree' => $tree->name()])]) ?>
+
+<main id="content" class="bonsai-library" data-settings="<?= e(json_encode($settings, JSON_THROW_ON_ERROR)) ?>">
+    <div class="bonsai-photo-head">
+        <h1><?= I18N::translate('Duplicate photos') ?></h1>
+        <nav><a href="<?= e(route(PhotosPage::class, ['tree' => $tree->name()])) ?>"><?= I18N::translate('All the photos') ?></a></nav>
+    </div>
+    <p id="bonsai-message" role="status"></p>
+    <div id="bonsai-groups" class="bonsai-groups"></div>
+
+    <div id="bonsai-duplicate" class="bonsai-duplicate" hidden>
+        <div class="bonsai-duel">
+            <div class="bonsai-duel-view" id="bonsai-duel"><div><img alt=""></div><div><img alt=""></div></div>
+            <p class="bonsai-duel-names"><span></span><span></span></p>
+            <input type="range" id="bonsai-split" min="0" max="100" value="50" aria-label="<?= I18N::translate('Share between the two versions') ?>">
+            <p class="bonsai-hint"><?= I18N::translate('Slide to compare. Click the image to zoom.') ?></p>
+        </div>
+        <form class="bonsai-choice bonsai-card" id="bonsai-choice">
+            <h2><?= I18N::translate('Version to keep') ?></h2>
+            <ul class="bonsai-candidates" id="bonsai-candidates"></ul>
+            <p class="bonsai-muted" id="bonsai-framing" hidden></p>
+            <button type="submit" class="bonsai-button"><?= I18N::translate('Keep this version') ?></button>
+            <button type="button" class="bonsai-button bonsai-button-light" id="bonsai-different"><?= I18N::translate('These are different photos') ?></button>
+            <p class="bonsai-muted"><?= I18N::translate('The people, events, dates and backs of all the versions are kept. The other files stay available on the page of the photo.') ?></p>
+        </form>
+    </div>
+
+    <div id="bonsai-wider" hidden>
+        <button type="button" class="bonsai-button bonsai-button-page"><?= I18N::translate('Look for weaker similarities') ?></button>
+        <p class="bonsai-hint"><?= I18N::translate('For example the same photo with another framing. There will be more false alarms.') ?></p>
+    </div>
+</main>
+<script src="<?= e($module->assetUrl('js/common.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/hash.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/duplicates.js')) ?>"></script>

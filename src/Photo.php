@@ -19,6 +19,7 @@ use function array_map;
 use function explode;
 use function floatval;
 use function html_entity_decode;
+use function in_array;
 use function max;
 use function min;
 use function pathinfo;
@@ -45,6 +46,9 @@ use const PATHINFO_FILENAME;
  *   1 _DATE JUN 1926
  *   1 _PLACE Dublin, Ireland
  *   1 _FACE 40.00 28.00 8.00 10.20      (somebody still to be named)
+ *   1 FILE copy.jpg
+ *   1 _VERSION copy.jpg                 (another version of the same photo, not shown)
+ *   1 _DIFFERENT M7                     (looks like M7, but somebody checked: another photo)
  *
  * A face is a frame: left, top, width and height, in percent of the image.
  */
@@ -54,6 +58,8 @@ final class Photo
     public const string DATE  = '_DATE';
     public const string FACE  = '_FACE';
     public const string PLACE = '_PLACE';
+    public const string VERSION   = '_VERSION';
+    public const string DIFFERENT = '_DIFFERENT';
 
     /** @var Collection<int,Individual|Family>|null */
     private Collection|null $records = null;
@@ -64,12 +70,43 @@ final class Photo
 
     public function front(): MediaFile|null
     {
-        return $this->files()->first(fn (MediaFile $file): bool => $file->filename() !== $this->backName());
+        return $this->files()->first(fn (MediaFile $file): bool => $file->filename() !== $this->backName() && !in_array($file->filename(), $this->values(self::VERSION), true));
     }
 
     public function back(): MediaFile|null
     {
         return $this->files()->first(fn (MediaFile $file): bool => $file->filename() === $this->backName());
+    }
+
+    /**
+     * The files to show: neither the back, nor the other versions.
+     *
+     * @return Collection<int,MediaFile>
+     */
+    public function shown(): Collection
+    {
+        return $this->media->mediaFiles()
+            ->filter(fn (MediaFile $file): bool => $file->filename() !== $this->backName() && !in_array($file->filename(), $this->values(self::VERSION), true));
+    }
+
+    /**
+     * Other versions of the same photo, kept but not shown.
+     *
+     * @return Collection<int,MediaFile>
+     */
+    public function versions(): Collection
+    {
+        return $this->files()->filter(fn (MediaFile $file): bool => in_array($file->filename(), $this->values(self::VERSION), true))->values();
+    }
+
+    /**
+     * All the values of a tag that may be repeated.
+     *
+     * @return array<int,string>
+     */
+    public function values(string $tag): array
+    {
+        return $this->media->facts([$tag], false, null, true)->map(static fn (Fact $fact): string => $fact->value())->values()->all();
     }
 
     /**

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Bonsai\BonsaiModule;
+use Bonsai\Http\DuplicatesPage;
 use Bonsai\Http\PhotoAction;
 use Bonsai\Http\PhotoPage;
 use Bonsai\Http\PhotosPage;
@@ -33,12 +34,23 @@ $settings = [
     'upload'  => route(PhotoUpload::class, ['tree' => $tree->name()]),
     'text'    => [
         'again'     => I18N::translate('Try again'),
-        'anyway'    => I18N::translate('Import anyway'),
+        'anyway'    => I18N::translate('Keep both'),
+        'newBetter' => I18N::translate('The new one is better.'),
+        'newOne'    => I18N::translate('New'),
+        'oldBetter' => I18N::translate('The one you have is better.'),
+        'oldOne'    => I18N::translate('Yours'),
+        'replace'   => I18N::translate('Replace mine'),
+        'replaced'  => I18N::translate('Replaced: people, date, place and events have been kept'),
+        'sameQuality' => I18N::translate('Both have the same quality.'),
+        'sharpness' => I18N::translate('sharpness'),
+        'turning'   => I18N::translate('Rotating…'),
         'back'      => I18N::translate('Back of %s', '{name}'),
         'badType'   => I18N::translate('Only JPEG, PNG, GIF and WebP images can be imported.'),
         'close'     => I18N::translate('This photo looks like one that you already have.'),
         'comparing' => I18N::translate('Comparing with the photos of the family…'),
         'date'      => I18N::translate('This date is not valid.'),
+        'delete'    => I18N::translate('Delete the selected photos (%s)? Their names, dates, places and backs are deleted with them. The people stay in the tree.', '{count}'),
+        'deleting'  => I18N::translate('Deleting…'),
         'done'      => I18N::translate('Imported'),
         'error'     => I18N::translate('The change was not saved. Check your connection, then try again.'),
         'open'      => I18N::translate('Name the people'),
@@ -76,6 +88,9 @@ foreach ($photos as $photo) {
                 <label><input type="radio" name="filter" value="<?= $value ?>" <?= $value === 'all' ? 'checked' : '' ?>><span><?= $label ?> (<?= I18N::number($number) ?>)</span></label>
             <?php endforeach ?>
         </fieldset>
+        <?php if ($can_edit && count($cards) > 1) : ?>
+            <a class="bonsai-button bonsai-button-page" href="<?= e(route(DuplicatesPage::class, ['tree' => $tree->name()])) ?>"><?= I18N::translate('Find duplicates') ?></a>
+        <?php endif ?>
         <?php if ($can_upload) : ?>
             <label class="bonsai-button bonsai-file"><?= I18N::translate('Add photos') ?><input type="file" id="bonsai-files" accept="image/jpeg,image/png,image/gif,image/webp" multiple></label>
         <?php endif ?>
@@ -100,7 +115,7 @@ foreach ($photos as $photo) {
 
     <ul class="bonsai-grid" id="bonsai-grid">
         <?php foreach ($cards as [$photo, $people, $unknown, $label]) : ?>
-            <li data-xref="<?= e($photo->media->xref()) ?>" data-people="<?= $people ?>" data-unknown="<?= $unknown ?>">
+            <li data-xref="<?= e($photo->media->xref()) ?>" data-people="<?= $people ?>" data-unknown="<?= $unknown ?>" data-image="<?= e($photo->front()->isExternal() ? '' : $photo->front()->downloadUrl('inline')) ?>" data-file="<?= e(pathinfo($photo->front()->filename(), PATHINFO_FILENAME)) ?>">
                 <a class="bonsai-print" href="<?= e(PhotoPage::url($photo->media)) ?>">
                     <img src="<?= e($photo->front()->imageUrl(480, 480, 'contain')) ?>" loading="lazy" alt="">
                     <strong><?= e($label) ?></strong>
@@ -121,6 +136,12 @@ foreach ($photos as $photo) {
             <label><?= I18N::translate('Place') ?> <input type="text" name="place" list="bonsai-places" autocomplete="off"></label>
             <datalist id="bonsai-places"></datalist>
             <button type="submit" class="bonsai-button"><?= I18N::translate('Apply to these photos') ?></button>
+            <?php if ($can_upload) : ?>
+                <button type="button" class="bonsai-button bonsai-button-light" data-turn="270">↺ <?= I18N::translate('Rotate left') ?></button>
+                <button type="button" class="bonsai-button bonsai-button-light" data-turn="90">↻ <?= I18N::translate('Rotate right') ?></button>
+            <?php endif ?>
+            <a class="bonsai-button bonsai-button-light" id="bonsai-compare" data-url="<?= e(route(DuplicatesPage::class, ['tree' => $tree->name(), 'with' => 'XREFS'])) ?>" hidden><?= I18N::translate('Compare these photos') ?></a>
+            <button type="button" class="bonsai-button bonsai-button-light" id="bonsai-delete"><?= I18N::translate('Delete') ?></button>
             <button type="reset" class="bonsai-button bonsai-button-light"><?= I18N::translate('Cancel') ?></button>
         </form>
     <?php endif ?>

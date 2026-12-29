@@ -161,6 +161,15 @@ test('photos that look the same', () => {
     const items = [{ print: photo((x, y) => 120 + 80 * Math.cos(5 * x - 8 * y)) }, { print: null }, { print: photo(wave) }];
     assert.strictEqual(closest(photo((x, y) => wave(x, y) * 0.7 + 60), items), items[2], 'brighter copy');
     assert.strictEqual(closest(photo((x, y) => 120 + 80 * Math.sin(14 * y)), items), null, 'another photo');
+
+    const { groups, quality } = require('../resources/js/hash.js').BonsaiHash;
+    const list = [photo(wave), photo((x, y) => 120 + 80 * Math.sin(14 * y)), photo((x, y) => wave(x, y) * 0.7 + 60)].map((print, id) => ({ id: String(id), print, different: [] }));
+    assert.deepStrictEqual(groups(list).map((group) => group.map(({ id }) => id)), [['0', '2']]);
+    list[2].different.push('0');
+    assert.deepStrictEqual(groups(list), []);
+    const image = (shape) => quality(Uint8ClampedArray.from({ length: 200 * 200 * 4 }, (_, index) => shape((index >> 2) % 200, Math.floor((index >> 2) / 200))), 200, 200);
+    const bars = (width) => (x) => Math.max(0, Math.min(255, 128 + (Math.abs(x % 40 - 20) - 10) * 128 / width));
+    assert.ok(image(bars(1)).sharpness > image(bars(8)).sharpness * 1.5, 'sharp edges');
 });
 
 test('large trees', () => {

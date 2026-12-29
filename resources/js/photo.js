@@ -384,6 +384,23 @@
             draw();
         });
 
+        document.querySelectorAll('[data-version]').forEach((button) => button.addEventListener('click', async () => {
+            if (await save({ action: 'version', file: button.dataset.version })) {
+                window.location.reload();
+            }
+        }));
+
+        byId('bonsai-delete').addEventListener('click', async () => {
+            if (window.confirm(text.delete)) {
+                try {
+                    await send(settings.action, settings.token, { action: 'delete' });
+                    window.location.replace(byId('bonsai-delete').dataset.next);
+                } catch (error) {
+                    say(error.message || text.error, true);
+                }
+            }
+        });
+
         /* Back */
 
         byId('bonsai-transcript')?.addEventListener('submit', async (event) => {
@@ -490,6 +507,33 @@
             element('span', { textContent: event.label }),
             element('button', { type: 'button', textContent: text.detach, onclick: () => save({ action: 'event', event: event.id, linked: '0' }).then(draw) }))));
     }
+
+    /* Rotation: shown at once, saved when the user is happy with it. */
+
+    const turnSave = byId('bonsai-turn-save');
+    let quarter = 0;
+
+    document.querySelectorAll('.bonsai-tools [data-turn]').forEach((button) => button.addEventListener('click', () => {
+        quarter = (quarter + Number(button.dataset.turn)) % 360;
+        const shrink = quarter % 180 ? Math.min(1, surface.clientHeight / surface.clientWidth, surface.clientWidth / surface.clientHeight) : 1;
+        surface.style.transform = quarter ? `rotate(${quarter}deg) scale(${shrink})` : '';
+        surface.style.pointerEvents = quarter ? 'none' : '';
+        turnSave.hidden = quarter === 0;
+    }));
+
+    turnSave?.addEventListener('click', async () => {
+        turnSave.disabled = true;
+        say(text.saving);
+
+        try {
+            const file = await window.Bonsai.turn(settings.image, quarter);
+            await send(settings.upload, settings.token, { replaces: settings.xref, turn: quarter, file: new File([file], `${settings.file}.jpg`, { type: file.type }) });
+            window.location.reload();
+        } catch (error) {
+            say(error.message || text.error, true);
+            turnSave.disabled = false;
+        }
+    });
 
     /* Front and back */
 

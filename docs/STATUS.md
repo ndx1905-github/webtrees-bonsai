@@ -21,6 +21,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.3.4: the children of a partner count as children and stand below their parent; ancestors in direct line stand above each other; the legend is back with the family names of the grandparents; no marker for a photo that is already on the card.
 - 0.3.5: the family of a partner stands on the side that gives the shortest lines, below their parents, and rows change order when lines cross less. The years on the left are those of the people on the screen, close relatives first. Distant lines without anybody on the screen are not drawn.
 - 0.3.6: a photo without a title is named after its event, its people or its place. Nothing is written: the name follows the changes. File names are never changed.
+- 0.4.0: page for the duplicates that are already in webtrees. Photos that look the same are grouped, compared side by side with a slider and measured at the same size (sharpness, contrast). One version is kept with the people, events, dates and backs of all; the other files stay on its record. Two photos can also be compared from the library. During the import, a similar photo is measured too, and may replace the old one without touching its people and events. Rotation, for one photo or several: the original is kept as another version, and the frames of the faces follow. Photos can be deleted, one or several: the files stay on the disk until a manager deletes the unused files in the control panel of webtrees.
 
 ## Good to know
 
@@ -37,7 +38,7 @@ Never write personal data, site addresses or credentials in this file.
 
 ## Next
 
-1. Photos: page to compare duplicates that are already in webtrees, and keep the best rendering (sharpness, contrast, full frame, not the number of pixels). Create a person who is not in the tree yet from a photo. TIFF files.
+1. Photos: create a person who is not in the tree yet from a photo. TIFF files.
 2. Timelines, then map, then military journeys.
 3. Installable release (zip).
 

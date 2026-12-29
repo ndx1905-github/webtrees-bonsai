@@ -6,7 +6,7 @@
     const settings = JSON.parse(page.dataset.settings);
     const text = settings.text;
     const cards = [...document.querySelectorAll('#bonsai-grid > li')];
-    const { send, readDate, suggestPlaces } = window.Bonsai;
+    const { send, turn, readDate, suggestPlaces } = window.Bonsai;
 
     /* Filters */
 
@@ -33,6 +33,9 @@
         if (together) {
             const count = chosen().length;
             together.hidden = count === 0 && !message;
+            const compare = document.getElementById('bonsai-compare');
+            compare.hidden = count < 2;
+            compare.href = compare.dataset.url.replace('XREFS', chosen().map((card) => card.dataset.xref).join('.'));
             document.getElementById('bonsai-selected').textContent = message || text.selected.replace('{count}', count);
         }
     }
@@ -44,6 +47,38 @@
         together.addEventListener('reset', () => {
             cards.forEach((card) => { card.querySelector('input').checked = false; });
             select();
+        });
+
+        /** Does the same work on each selected photo, one after the other, then shows the result. */
+        async function each(words, work) {
+            const buttons = together.querySelectorAll('button');
+            const picked = chosen();
+            buttons.forEach((button) => { button.disabled = true; });
+
+            try {
+                for (const [index, card] of picked.entries()) {
+                    select(`${words} ${index + 1} / ${picked.length}`);
+                    await work(card);
+                    card.querySelector('input').checked = false;
+                }
+
+                window.location.reload();
+            } catch (error) {
+                select(error.message || text.error);
+                buttons.forEach((button) => { button.disabled = false; });
+            }
+        }
+
+        together.querySelectorAll('[data-turn]').forEach((button) => button.addEventListener('click', () => each(text.turning, async (card) => {
+            const angle = Number(button.dataset.turn);
+            const file = new File([await turn(card.dataset.image, angle)], `${card.dataset.file}.jpg`);
+            await send(settings.upload, settings.token, { replaces: card.dataset.xref, turn: angle, file });
+        })));
+
+        document.getElementById('bonsai-delete').addEventListener('click', () => {
+            if (window.confirm(text.delete.replace('{count}', chosen().length))) {
+                each(text.deleting, (card) => send(settings.action.replace('XREF', card.dataset.xref), settings.token, { action: 'delete' }));
+            }
         });
 
         together.addEventListener('submit', async (event) => {
@@ -88,10 +123,11 @@
         const queue = document.getElementById('bonsai-queue');
         const progress = document.getElementById('bonsai-progress');
         const types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-        const known = cards.map((card) => ({ image: card.querySelector('img').src, url: card.querySelector('a').href, name: card.querySelector('strong').textContent }));
+        const known = cards.map((card) => ({ image: card.querySelector('img').src, url: card.querySelector('a').href, xref: card.dataset.xref, original: card.dataset.image, name: card.querySelector('strong').textContent }));
         let first = '';
         let busy = Promise.resolve();
         let left = 0;
+        let sending = 0;
 
         const baseName = (file) => file.name.replace(/\.[^.]+$/, '').toLowerCase();
         const BACK = /[ _-]*(?:[ _-]b|back|verso|dos)$/;
@@ -142,24 +178,46 @@
             return element;
         };
 
-        /** Asks what to do when the photo looks like another one. Resolves to true to import it. */
-        function ask(line, twin) {
+        /**
+         * Asks what to do when the photo looks like another one, and says which one looks better.
+         * Resolves to "skip", "replace" or "both".
+         */
+        async function ask(line, twin, file) {
+            const choice = document.createElement('div');
+            const link = document.createElement('a');
+            const image = document.createElement('img');
+            const advice = document.createElement('p');
+            image.src = twin.image;
+            image.alt = twin.name;
+            link.href = twin.url;
+            link.target = '_blank';
+            link.append(image);
+            choice.className = 'bonsai-twin';
+            line.status.textContent = text.close;
+            let better = null;
+
+            try {
+                const versions = await Promise.all([file, await (await fetch(twin.original)).blob()].map(window.BonsaiHash.measure));
+                const [here, there] = window.BonsaiHash.rank(versions.map((version) => version.quality));
+                const size = (version) => version.pixels.map((value) => value.toLocaleString()).join(' × ');
+                const percent = (result) => `${Math.round(result.marks[0] * 100)} %`;
+                better = Math.abs(here.score - there.score) < 0.04 ? null : here.score > there.score ? 'new' : 'old';
+                const verdict = document.createElement('strong');
+                verdict.textContent = better === 'new' ? text.newBetter : better === 'old' ? text.oldBetter : text.sameQuality;
+                advice.append(verdict, document.createElement('br'), `${text.newOne} : ${size(versions[0])}, ${text.sharpness} ${percent(here)}`, document.createElement('br'), `${text.oldOne} : ${size(versions[1])}, ${text.sharpness} ${percent(there)}`);
+            } catch {
+                // Without a measure, the images remain to decide.
+            }
+
             return new Promise((resolve) => {
-                const choice = document.createElement('div');
-                const link = document.createElement('a');
-                const image = document.createElement('img');
                 const answer = (value) => () => {
                     choice.remove();
                     resolve(value);
                 };
-                image.src = twin.image;
-                image.alt = twin.name;
-                link.href = twin.url || twin.image;
-                link.target = '_blank';
-                link.append(image);
-                choice.className = 'bonsai-twin';
-                choice.append(link, button(text.skip, answer(false)), button(text.anyway, answer(true)));
-                line.status.textContent = text.close;
+                const replace = button(text.replace, answer('replace'));
+                const skip = button(text.skip, answer('skip'));
+                (better === 'new' ? replace : skip).className = 'bonsai-advised';
+                choice.append(link, advice, skip, replace, button(text.anyway, answer('both')));
                 line.item.append(choice);
             });
         }
@@ -169,6 +227,8 @@
             line.status.textContent = '…';
 
             try {
+                sending++;
+
                 return await send(settings.upload, settings.token, { ...values, file });
             } catch (error) {
                 line.status.textContent = error.message || text.error;
@@ -180,6 +240,8 @@
                     });
                     line.item.append(again);
                 });
+            } finally {
+                sending--;
             }
         }
 
@@ -195,27 +257,30 @@
 
             const twin = print && window.BonsaiHash.closest(print, known);
 
-            if (twin && !await ask(line, twin)) {
+            const decision = twin ? await ask(line, twin, photo.file) : 'both';
+
+            if (decision === 'skip') {
                 line.status.textContent = text.skipped;
                 photo.back && (photo.back.line.status.textContent = text.skipped);
 
                 return;
             }
 
-            const answer = await upload(photo.file, line, {});
+            const answer = await upload(photo.file, line, decision === 'replace' ? { replaces: twin.xref } : {});
 
             if (answer.duplicate) {
                 line.status.textContent = text.same;
             } else {
-                line.status.textContent = text.done;
+                line.status.textContent = decision === 'replace' ? text.replaced : text.done;
                 first = first || answer.url;
             }
 
             const link = document.createElement('a');
             link.href = answer.url;
             link.textContent = text.open;
+            link.target = '_blank'; // The import goes on here.
             line.item.append(link);
-            known.push({ image: line.item.querySelector('img').src, url: answer.url, name: photo.file.name, print });
+            known.push({ image: line.item.querySelector('img').src, original: line.item.querySelector('img').src, xref: answer.xref, url: answer.url, name: photo.file.name, print });
 
             if (photo.back) {
                 await upload(photo.back.file, photo.back.line, { front: answer.xref });
@@ -313,7 +378,8 @@
         });
 
         window.addEventListener('beforeunload', (event) => {
-            if (left > 0) {
+            // Questions without an answer are not lost work: only a transfer in progress is.
+            if (sending > 0) {
                 event.preventDefault();
             }
         });

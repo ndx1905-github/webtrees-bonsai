@@ -249,7 +249,7 @@ final class PersonPresenter
         return $media
             ->filter(static fn ($record): bool => $record instanceof Media && $record->canShow())
             ->unique(static fn (Media $record): string => $record->xref())
-            ->flatMap(static fn (Media $record): Collection => $record->mediaFiles()->filter(static fn (MediaFile $file): bool => $file->filename() !== (new Photo($record))->back()?->filename()))
+            ->flatMap(static fn (Media $record): Collection => (new Photo($record))->shown())
             ->filter(static fn (MediaFile $file): bool => $file->isImage() && !$file->isPendingDeletion() && ($file->isExternal() || $file->fileExists()))
             ->values();
     }

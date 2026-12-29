@@ -208,6 +208,48 @@ try:
     code = manager.post("/tree/demo/bonsai/photos", {}, ("IMG_4048.jpg", other + b"1"))[1]["xref"]
     check("label: a name without meaning is not shown", re.search(rf'data-xref="{code}".*?<strong>Photo to describe</strong>', manager.get("/tree/demo/bonsai/photos")[1], re.S))
 
+    # Duplicates: two versions of one photo, each with something that the other does not know.
+    first = manager.post("/tree/demo/bonsai/photos", {}, ("version-a.jpg", other + b"2"))[1]["xref"]
+    second = manager.post("/tree/demo/bonsai/photos", {}, ("version-b.jpg", other + b"3"))[1]["xref"]
+    manager.post("/tree/demo/bonsai/photos", {"front": second}, ("back-b.jpg", other + b"4"))
+    change(manager, second, action="transcript", transcript="Written on the back")
+    change(manager, first, action="face", person="I4", box="10.00 20.00 12.00 16.00")
+    change(manager, second, action="face", person="I4")
+    change(manager, second, action="face", person="I5", box="50.00 20.00 12.00 16.00")
+    events = change(manager, second, action="details", date="1926", title="Second title")[1]["events"]
+    change(manager, second, action="event", event=next(event for event in change(manager, second, action="face", person="I2")[1]["events"] if "Dublin" in event["place"])["id"], linked="1")
+    merge = lambda browser, action, *photos: browser.post("/tree/demo/bonsai/duplicates", {"action": action, "photos": " ".join(photos)})
+    check("duplicates: the page needs the right to edit", member.get("/tree/demo/bonsai/duplicates")[0] == 403 and manager.get("/tree/demo/bonsai/duplicates")[0] == 200)
+    check("duplicates: a member merges nothing", "xref" not in merge(member, "merge", first, second)[1] and manager.get(f"/tree/demo/bonsai/photo/{second}")[0] == 200)
+    check("duplicates: different photos are remembered", merge(manager, "different", first, second)[0] == 200 and f"&quot;different&quot;:[&quot;{second}&quot;]" in manager.get("/tree/demo/bonsai/duplicates")[1])
+    check("duplicates: one photo is not enough", merge(manager, "merge", first, first)[0] == 400)
+    check("duplicates: merged", merge(manager, "merge", first, second)[1].get("xref") == first)
+    state = change(manager, first, action="details")[1]
+    check("duplicates: everybody is on the kept photo, once", sorted(face["id"] for face in state["faces"]) == ["I2", "I4", "I5"] and {face["id"]: face["box"] for face in state["faces"]}["I5"] == [50, 20, 12, 16])
+    check("duplicates: its frame is not replaced", {face["id"]: face["box"] for face in state["faces"]}["I4"] == [10, 20, 12, 16])
+    check("duplicates: event, back, date and title follow", any(event["linked"] for event in state["events"]) and state["transcript"] == "Written on the back" and state["label"] == "Second title" and 'value="1926"' in manager.get(f"/tree/demo/bonsai/photo/{first}")[1])
+    check("duplicates: the other record is gone, not its file", manager.get(f"/tree/demo/bonsai/photo/{second}")[0] == 404 and (target / "webtrees/data/media/photos/version-b.jpg").exists() and "photos/version-b.jpg" in manager.get(f"/tree/demo/bonsai/photo/{first}")[1])
+    check("duplicates: the page of a person shows one version", manager.person("I5")[1].count(f"photo%2F{first}") == 1)
+    shown = lambda: re.search(r'id="bonsai-surface"><img src="([^"]+)"', manager.get(f"/tree/demo/bonsai/photo/{first}")[1]).group(1)
+    before = shown()
+    change(manager, first, action="version", file="photos/version-b.jpg")
+    page = manager.get(f"/tree/demo/bonsai/photo/{first}")[1]
+    check("duplicates: another version can be shown", shown() != before and 'data-version="photos/version-a.jpg"' in page and "Second title" in page and "Written on the back" in page)
+    check("duplicates: a file from elsewhere cannot", change(manager, first, action="version", file="nora.jpg")[0] == 400)
+
+    # A better version, or a rotated one, replaces the image and nothing else.
+    old = change(manager, first, action="details")[1]
+    check("replace: accepted", manager.post("/tree/demo/bonsai/photos", {"replaces": first}, ("better.jpg", other + b"5"))[1].get("xref") == first)
+    check("replace: people, events, back and title stay", change(manager, first, action="details")[1] == old and "photos/better.jpg" not in manager.get(f"/tree/demo/bonsai/photo/{first}")[1].split("bonsai-versions")[1])
+    manager.post("/tree/demo/bonsai/photos", {"replaces": first, "turn": "90"}, ("turned.jpg", other + b"6"))
+    boxes = {face["id"]: face["box"] for face in change(manager, first, action="details")[1]["faces"]}
+    check("rotate: the frames follow", boxes["I4"] == [64, 10, 16, 12] and boxes["I5"] == [64, 50, 16, 12])
+    check("replace: a member cannot", "xref" not in member.post("/tree/demo/bonsai/photos", {"replaces": first}, ("x.jpg", other + b"7"))[1])
+
+    check("delete: a member cannot", "xref" not in change(member, first, action="delete")[1] and manager.get(f"/tree/demo/bonsai/photo/{first}")[0] == 200)
+    check("delete: the photo and its links are gone", change(manager, first, action="delete")[1].get("xref") == first and manager.get(f"/tree/demo/bonsai/photo/{first}")[0] == 404 and f"photo%2F{first}" not in manager.person("I5")[1] + manager.person("I1")[1])
+    check("delete: the people, their events and the file stay", "Dublin" in manager.person("I1")[1] and "Wedding day" in manager.person("I1")[1] and (target / "webtrees/data/media/photos/better.jpg").exists())
+
     # An editor whose changes wait for approval.
     status, answer = change(editor, "M2", action="face", person="I4", box="40.00 20.00 12.00 16.00")
     check("approval: the editor sees the change", status == 200 and [face["id"] for face in answer["faces"]] == ["I4"])

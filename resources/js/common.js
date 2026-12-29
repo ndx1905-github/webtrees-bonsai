@@ -79,5 +79,28 @@
         });
     }
 
-    root.Bonsai = { plain, send, readDate, writeDate, suggestPlaces };
+    /** A copy of an image, turned clockwise. */
+    async function turn(address, angle) {
+        const source = await (await fetch(address)).blob();
+        const bitmap = await createImageBitmap(source);
+        const canvas = document.createElement('canvas');
+        const sideways = angle % 180 !== 0;
+        canvas.width = sideways ? bitmap.height : bitmap.width;
+        canvas.height = sideways ? bitmap.width : bitmap.height;
+        const pen = canvas.getContext('2d');
+        pen.translate(canvas.width / 2, canvas.height / 2);
+        pen.rotate(angle * Math.PI / 180);
+        pen.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+        bitmap.close();
+        const type = source.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const blob = await new Promise((resolve) => { canvas.toBlob(resolve, type, 0.95); });
+
+        if (!blob) {
+            throw new Error('');
+        }
+
+        return blob;
+    }
+
+    root.Bonsai = { turn, plain, send, readDate, writeDate, suggestPlaces };
 }(typeof window === 'undefined' ? module.exports : window));
