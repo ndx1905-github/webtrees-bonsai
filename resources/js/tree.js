@@ -350,7 +350,15 @@
             const image = picture(person);
 
             if (image) {
-                pen.drawImage(image, x, y, w, h);
+                if (person.crop) {
+                    // Centered on the face, in the proportions of the card.
+                    const [centerX, centerY, cropWidth, cropHeight] = person.crop;
+                    const sourceWidth = image.naturalWidth * cropWidth / 100;
+                    const sourceHeight = Math.min(image.naturalHeight * cropHeight / 100, sourceWidth * h / w);
+                    pen.drawImage(image, image.naturalWidth * centerX / 100 - sourceWidth / 2, image.naturalHeight * centerY / 100 - sourceHeight / 2, sourceWidth, sourceHeight, x, y, w, h);
+                } else {
+                    pen.drawImage(image, x, y, w, h);
+                }
 
                 return;
             }

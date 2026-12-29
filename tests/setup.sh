@@ -38,6 +38,8 @@ for role in none access edit accept admin; do
     php index.php user-tree-setting "$role" demo canedit "$role" >/dev/null
 done
 
+php index.php user-setting admin auto_accept 1 >/dev/null
+
 mkdir -p data/media
 php -r '
 foreach (["nora" => [0x9d, 0x7a, 0x55], "wedding" => [0x5b, 0x6f, 0x8a]] as $name => [$r, $g, $b]) {

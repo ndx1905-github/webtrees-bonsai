@@ -51,6 +51,19 @@ class Browser:
     def get(self, route):
         return self.request(base + urllib.parse.quote(route, safe=""))
 
+    def post(self, route, values, file=None):
+        """Sends a form like the pages do. The file is a (name, contents) pair."""
+        fields = {"_csrf": self.token(self.get("/tree/demo")[1]), **values}
+        parts = [f'--limit\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode() for name, value in fields.items()]
+        if file:
+            parts.append(f'--limit\r\nContent-Disposition: form-data; name="file"; filename="{file[0]}"\r\nContent-Type: image/jpeg\r\n\r\n'.encode() + file[1] + b"\r\n")
+        request = urllib.request.Request(base + urllib.parse.quote(route, safe=""), b"".join(parts) + b"--limit--\r\n", {"Content-Type": "multipart/form-data; boundary=limit"})
+        status, page, _ = self.request(request)
+        try:
+            return status, json.loads(page)
+        except ValueError:
+            return status, {}
+
     def person(self, xref):
         return self.get(f"/tree/demo/bonsai/person/{xref}")
 
@@ -123,6 +136,70 @@ try:
     check("style: does not change for others", 'class="bonsai bonsai-album"' in manager.person("I1")[1])
     page = manager.person("I1")[1]
     check("manager: sees the confidential event and person", "Secret mission" in page and "person%2FI3" in page and "Reykjavik" in page)
+
+    # Photos. These checks write in the disposable site.
+    image = (target / "webtrees/data/media/nora.jpg").read_bytes()
+    other = image + b"another file"
+    change = lambda browser, xref, **values: browser.post(f"/tree/demo/bonsai/photo/{xref}", values)
+    editor = Browser("edit")
+    status, page, _ = member.get("/tree/demo/bonsai/photos")
+    check("photos: a member sees them, without import", status == 200 and "Wedding day" in page and "bonsai-files" not in page and "bonsai-together" not in page)
+    status, page, _ = member.get("/tree/demo/bonsai/photo/M1")
+    check("photo: a member sees it, without forms", status == 200 and "Nora in her garden" in page and "bonsai-details" not in page)
+    check("photos: a visitor sees nothing", "Wedding" not in visitor.get("/tree/demo/bonsai/photos")[1] and "Nora" not in visitor.get("/tree/demo/bonsai/photo/M1")[1])
+    check("photo: a member changes nothing", "faces" not in change(member, "M1", action="details", title="Hacked")[1] and "Hacked" not in manager.get("/tree/demo/bonsai/photos")[1])
+    check("photo: a member imports nothing", "xref" not in member.post("/tree/demo/bonsai/photos", {}, ("x.jpg", other))[1])
+    manager.request(base + "/tree/demo/bonsai/photo/M1", {"_csrf": "wrong", "action": "details", "title": "Hacked"})
+    check("photo: no change without the token", "Hacked" not in manager.get("/tree/demo/bonsai/photo/M1")[1])
+
+    check("import: an identical photo is found", manager.post("/tree/demo/bonsai/photos", {}, ("copy.jpg", image))[1].get("xref") == "M1")
+    check("import: a disguised script is refused", manager.post("/tree/demo/bonsai/photos", {}, ("x.php", b"<?php echo 1;"))[0] == 422)
+    status, answer = manager.post("/tree/demo/bonsai/photos", {}, ("../../evil name.php", other))
+    photo = answer.get("xref", "")
+    stored = sorted(path.name for path in (target / "webtrees/data/media/photos").glob("*"))
+    check("import: stored under a safe name", status == 200 and photo != "" and "evil-name.jpg" in stored and not list((target / "webtrees").rglob("evil*.php")))
+    check("import: the back joins the photo", manager.post("/tree/demo/bonsai/photos", {"front": photo}, ("back.jpg", image))[1].get("xref") == photo)
+    check("import: only one back", manager.post("/tree/demo/bonsai/photos", {"front": photo}, ("back.jpg", image))[0] == 422)
+
+    faces = change(manager, photo, action="face", box="10.00 20.00 12.00 16.00")[1]["faces"]
+    check("face: kept without a name", len(faces) == 1 and faces[0]["name"] == "" and faces[0]["box"] == [10, 20, 12, 16])
+    answer = change(manager, photo, action="face", old=faces[0]["id"], person="I4", box="10.00 20.00 12.00 16.00")[1]
+    check("face: then named", [face["id"] for face in answer["faces"]] == ["I4"] and answer["faces"][0]["box"] == [10, 20, 12, 16])
+    check("face: the photo is on the page of the person", f"photo%2F{photo}" in manager.person("I4")[1])
+    check("face: the portrait is centered on it", 'bonsai-crop' in manager.person("I4")[1])
+    check("face: moved", change(manager, photo, action="face", old="I4", person="I4", box="30.00 20.00 12.00 16.00")[1]["faces"][0]["box"][0] == 30)
+    check("face: a frame outside the image is refused", change(manager, photo, action="face", person="I2", box="95.00 20.00 12.00 16.00")[0] == 400)
+    answer = change(manager, photo, action="face", old="I4", person="I2", box="30.00 20.00 12.00 16.00")[1]
+    check("face: another name replaces the first", [face["id"] for face in answer["faces"]] == ["I2"] and f"photo%2F{photo}" not in manager.person("I4")[1])
+    check("face: an existing link keeps its place", [face["id"] for face in change(manager, "M1", action="face", old="", person="I1", box="35.00 20.00 25.00 32.00")[1]["faces"]] == ["I1"])
+
+    text = "Otto <script>alert(3)</script>\nDublin 1926"
+    check("back: text", change(manager, photo, action="transcript", transcript=text)[1]["transcript"] == text)
+    check("details: a wrong date is refused", change(manager, photo, action="details", date="someday")[0] == 400)
+    answer = change(manager, photo, action="details", date="JUN 1926", title='A "title" <b>', place="Dublin,Ireland")
+    check("details: saved", answer[0] == 200)
+    status, page, _ = member.get(f"/tree/demo/bonsai/photo/{photo}")
+    check("details: a member reads them, escaped", status == 200 and "Dublin" in page and "1926" in page and "&lt;b&gt;" in page and "<script>alert" not in page and "Otto &lt;script" in page)
+    change(manager, photo, action="details", place="Porto, Portugal")
+    page = manager.get(f"/tree/demo/bonsai/photo/{photo}")[1]
+    check("details: only the fields that are sent change", "Porto" in page and "&lt;b&gt;" in page and 'value="1926"' in page)
+    events = change(manager, photo, action="transcript", transcript=text)[1]["events"]
+    marriage = next(event for event in events if "Dublin" in event["place"])
+    events = change(manager, photo, action="event", event=marriage["id"], linked="1")[1]["events"]
+    linked = [event for event in events if event["linked"]]
+    check("event: attached", len(linked) == 1 and "Dublin" in linked[0]["place"])
+    check("event: the first photo of the event remains", "Wedding day" in manager.person("I1")[1])
+    events = change(manager, photo, action="event", event=linked[0]["id"], linked="0")[1]["events"]
+    check("event: detached", not [event for event in events if event["linked"]])
+    check("event: a confidential person is not reachable for an editor", change(editor, photo, action="face", person="I3")[0] in (403, 404) or "person%2FI3" in editor.person("I1")[1])
+
+    # An editor whose changes wait for approval.
+    status, answer = change(editor, "M2", action="face", person="I4", box="40.00 20.00 12.00 16.00")
+    check("approval: the editor sees the change", status == 200 and [face["id"] for face in answer["faces"]] == ["I4"])
+    check("approval: a member does not see it yet", "M2" not in member.person("I4")[1])
+    page = editor.get("/tree/demo/bonsai/photos")[1]
+    check("approval: counted for the editor", re.search(r'data-xref="M2" data-people="1"', page) is not None)
+    manager.get("/tree/demo/bonsai/photos")
 finally:
     server.terminate()
 

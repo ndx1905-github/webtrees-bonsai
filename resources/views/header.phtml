@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bonsai\Http\PhotosPage;
 use Bonsai\Http\StyleAction;
 use Bonsai\Http\TreePage;
 use Bonsai\Style;
@@ -23,6 +24,7 @@ use Fisharebest\Webtrees\Tree;
     <p class="bonsai-brand"><a href="<?= e(route(ClassicTreePage::class, ['tree' => $tree->name()])) ?>"><?= e($tree->title()) ?></a></p>
     <nav aria-label="<?= I18N::translate('Views') ?>">
         <a href="<?= e(route(TreePage::class, ['tree' => $tree->name()] + ($person === null ? [] : ['person' => $person->xref()]))) ?>" <?= $current === 'tree' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Tree') ?></a>
+        <a href="<?= e(route(PhotosPage::class, ['tree' => $tree->name()])) ?>" <?= $current === 'photos' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Photos') ?></a>
     </nav>
     <form class="bonsai-style" method="post" action="<?= e(route(StyleAction::class, ['tree' => $tree->name()])) ?>">
         <?= csrf_field() ?>

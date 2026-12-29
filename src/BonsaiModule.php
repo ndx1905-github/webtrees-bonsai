@@ -6,10 +6,19 @@ namespace Bonsai;
 
 use Bonsai\Http\PersonPage;
 use Bonsai\Http\PersonPanel;
+use Bonsai\Http\PhotoAction;
+use Bonsai\Http\PhotoPage;
+use Bonsai\Http\PhotosPage;
+use Bonsai\Http\PhotoUpload;
 use Bonsai\Http\StyleAction;
 use Bonsai\Http\TreeData;
 use Bonsai\Http\TreePage;
 use Fisharebest\Webtrees\Auth;
+use Fisharebest\Webtrees\Elements\CustomElement;
+use Fisharebest\Webtrees\Elements\DateValue;
+use Fisharebest\Webtrees\Elements\PlaceName;
+use Fisharebest\Webtrees\Elements\SubmitterText;
+use Fisharebest\Webtrees\Http\Middleware\AuthEditor;
 use Fisharebest\Webtrees\Http\Middleware\AuthMember;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Menu;
@@ -36,11 +45,21 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.2.2';
+    public const string VERSION = '0.3.0';
 
     public function boot(): void
     {
         View::registerNamespace($this->name(), $this->resourcesFolder() . 'views/');
+
+        // Names of the extra tags in the classic pages of webtrees, see Photo.
+        Registry::elementFactory()->registerTags([
+            'OBJE:_BACK'      => new CustomElement(I18N::translate('Back of the photo')),
+            'OBJE:_BACK:NOTE' => new SubmitterText(I18N::translate('Text on the back')),
+            'OBJE:_DATE'      => new DateValue(I18N::translate('Date')),
+            'OBJE:_FACE'      => new CustomElement(I18N::translate('Face to name')),
+            'OBJE:_PLACE'     => new PlaceName(I18N::translate('Place')),
+            'INDI:OBJE:_FACE' => new CustomElement(I18N::translate('Position of the face')),
+        ]);
 
         $members_only = ['middleware' => [AuthMember::class]];
         $routes       = Registry::routeFactory()->routeMap();
@@ -60,6 +79,25 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
         $routes
             ->get(PersonPage::class, '/tree/{tree}/bonsai/person/{xref}', new PersonPage($this))
             ->extras($members_only);
+
+        $routes
+            ->get(PhotosPage::class, '/tree/{tree}/bonsai/photos', new PhotosPage($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(PhotoPage::class, '/tree/{tree}/bonsai/photo/{xref}', new PhotoPage($this))
+            ->extras($members_only);
+
+        // The handlers check each record; this only turns away the users who can edit nothing.
+        $editors_only = ['middleware' => [AuthEditor::class]];
+
+        $routes
+            ->post(PhotoUpload::class, '/tree/{tree}/bonsai/photos', new PhotoUpload($this))
+            ->extras($editors_only);
+
+        $routes
+            ->post(PhotoAction::class, '/tree/{tree}/bonsai/photo/{xref}', new PhotoAction($this))
+            ->extras($editors_only);
 
         $routes
             ->post(StyleAction::class, '/tree/{tree}/bonsai/style', new StyleAction())

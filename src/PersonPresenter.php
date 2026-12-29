@@ -17,6 +17,7 @@ use Illuminate\Support\Collection;
 
 use function array_map;
 use function in_array;
+use function max;
 use function preg_match;
 use function preg_match_all;
 use function trim;
@@ -52,6 +53,38 @@ final class PersonPresenter
     public function portrait(): MediaFile|null
     {
         return $this->person->findHighlightedMediaFile();
+    }
+
+    /**
+     * Where the face is on the portrait, when somebody has framed it.
+     *
+     * @return array{x:float,y:float,width:float,height:float}|null
+     */
+    public function portraitCrop(): array|null
+    {
+        $portrait = $this->portrait();
+        $link     = $portrait === null ? null : Photo::link($this->person, $portrait->media());
+        $box      = $link === null ? null : Photo::boxOf($link);
+
+        return $box === null ? null : Photo::crop($box);
+    }
+
+    /**
+     * Address of an image that contains the portrait, large enough for a face of this size.
+     */
+    public function portraitUrl(int $width, int $height): string
+    {
+        $crop = $this->portraitCrop();
+
+        if ($crop === null) {
+            return $this->portrait()?->imageUrl($width, $height, 'crop') ?? '';
+        }
+
+        // Few sizes, because webtrees keeps a copy of each one.
+        $needed = max($width * 100 / $crop['width'], $height * 100 / $crop['height']);
+        $size   = $needed <= 480 ? 480 : ($needed <= 960 ? 960 : 1600);
+
+        return (string) $this->portrait()?->imageUrl($size, $size, 'contain');
     }
 
     /**
@@ -216,7 +249,7 @@ final class PersonPresenter
         return $media
             ->filter(static fn ($record): bool => $record instanceof Media && $record->canShow())
             ->unique(static fn (Media $record): string => $record->xref())
-            ->flatMap(static fn (Media $record): Collection => $record->mediaFiles())
+            ->flatMap(static fn (Media $record): Collection => $record->mediaFiles()->filter(static fn (MediaFile $file): bool => $file->filename() !== (new Photo($record))->back()?->filename()))
             ->filter(static fn (MediaFile $file): bool => $file->isImage() && !$file->isPendingDeletion() && ($file->isExternal() || $file->fileExists()))
             ->values();
     }

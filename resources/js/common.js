@@ -1,0 +1,83 @@
+/* Small tools shared by the pages about photos. */
+(function (root) {
+    'use strict';
+
+    /** Lower case, without accents: "Élise" is found by "elise". */
+    const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    /** Sends a form. Resolves to the answer, or rejects with a message for the user, if the server gave one. */
+    async function send(url, token, values) {
+        const body = new FormData();
+
+        Object.entries(values).forEach(([name, value]) => body.append(name, value));
+
+        const response = await fetch(url, { method: 'POST', body, headers: { 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' } });
+        const answer = await response.json().catch(() => ({}));
+
+        // An expired session answers with a page instead of data.
+        if (!response.ok || !(answer.xref || answer.faces)) {
+            throw new Error(answer.error || '');
+        }
+
+        return answer;
+    }
+
+    /** Reads the fields of a date as a GEDCOM date. Returns null when they make no sense. */
+    function readDate(form) {
+        if (form.elements.date) {
+            return form.elements.date.value.trim();
+        }
+
+        const value = (name) => form.elements[name].value.trim();
+        const [precision, day, month, year] = ['precision', 'day', 'month', 'year'].map(value);
+
+        if (!day && !month && !year) {
+            return '';
+        }
+
+        const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+        if (!/^\d{3,4}$/.test(year) || (day && !month)) {
+            return null;
+        }
+
+        if (day) {
+            const date = new Date(Date.UTC(2000, months.indexOf(month), Number(day)));
+            date.setUTCFullYear(Number(year), months.indexOf(month), Number(day));
+
+            if (!/^\d{1,2}$/.test(day) || date.getUTCDate() !== Number(day)) {
+                return null;
+            }
+        }
+
+        return [precision, day && Number(day), month, year].filter(Boolean).join(' ');
+    }
+
+    function writeDate(form, text) {
+        const match = /^(?:(ABT|BEF|AFT) )?(?:(?:(\d{1,2}) )?([A-Z]{3}) )?(\d{3,4})$/.exec(text);
+
+        if (match && !form.elements.date) {
+            ['precision', 'day', 'month', 'year'].forEach((name, index) => { form.elements[name].value = match[index + 1] || ''; });
+        }
+    }
+
+    /** Suggests the places that webtrees knows. */
+    function suggestPlaces(input, list, url) {
+        let timer = 0;
+
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(async () => {
+                if (input.value.trim().length < 2) {
+                    return;
+                }
+
+                const response = await fetch(`${url}${url.includes('?') ? '&' : '?'}query=${encodeURIComponent(input.value.trim())}`).catch(() => null);
+                const places = response && response.ok ? await response.json().catch(() => []) : [];
+                list.replaceChildren(...places.map(({ value }) => new Option(value, value)));
+            }, 200);
+        });
+    }
+
+    root.Bonsai = { plain, send, readDate, writeDate, suggestPlaces };
+}(typeof window === 'undefined' ? module.exports : window));

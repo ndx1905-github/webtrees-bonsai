@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+use Fisharebest\Webtrees\I18N;
+
+/**
+ * A date that may be incomplete. A date too rich for these fields (a period, another calendar) is kept as it is.
+ *
+ * @var string $value GEDCOM date
+ */
+
+$months = [
+    'JAN' => I18N::translateContext('NOMINATIVE', 'January'),
+    'FEB' => I18N::translateContext('NOMINATIVE', 'February'),
+    'MAR' => I18N::translateContext('NOMINATIVE', 'March'),
+    'APR' => I18N::translateContext('NOMINATIVE', 'April'),
+    'MAY' => I18N::translateContext('NOMINATIVE', 'May'),
+    'JUN' => I18N::translateContext('NOMINATIVE', 'June'),
+    'JUL' => I18N::translateContext('NOMINATIVE', 'July'),
+    'AUG' => I18N::translateContext('NOMINATIVE', 'August'),
+    'SEP' => I18N::translateContext('NOMINATIVE', 'September'),
+    'OCT' => I18N::translateContext('NOMINATIVE', 'October'),
+    'NOV' => I18N::translateContext('NOMINATIVE', 'November'),
+    'DEC' => I18N::translateContext('NOMINATIVE', 'December'),
+];
+
+$simple = preg_match('/^(?:(ABT|BEF|AFT) )?(?:(?:(\d{1,2}) )?(' . implode('|', array_keys($months)) . ') )?(\d{3,4})$/', $value, $part) === 1;
+
+?>
+<?php if ($value !== '' && !$simple) : ?>
+    <label><?= I18N::translate('Date') ?> <input type="text" name="date" value="<?= e($value) ?>"></label>
+<?php else : ?>
+    <fieldset class="bonsai-date-fields">
+        <legend><?= I18N::translate('Date') ?></legend>
+        <select name="precision" aria-label="<?= I18N::translate('Precision') ?>">
+            <?php foreach (['' => I18N::translate('Exactly'), 'ABT' => I18N::translate('About'), 'BEF' => I18N::translate('Before'), 'AFT' => I18N::translate('After')] as $key => $label) : ?>
+                <option value="<?= $key ?>" <?= $key === ($part[1] ?? '') ? 'selected' : '' ?>><?= $label ?></option>
+            <?php endforeach ?>
+        </select>
+        <input type="text" name="day" inputmode="numeric" maxlength="2" size="2" value="<?= e($part[2] ?? '') ?>" placeholder="<?= I18N::translate('Day') ?>" aria-label="<?= I18N::translate('Day') ?>">
+        <select name="month" aria-label="<?= I18N::translate('Month') ?>">
+            <option value=""><?= I18N::translate('Month') ?></option>
+            <?php foreach ($months as $key => $label) : ?>
+                <option value="<?= $key ?>" <?= $key === ($part[3] ?? '') ? 'selected' : '' ?>><?= $label ?></option>
+            <?php endforeach ?>
+        </select>
+        <input type="text" name="year" inputmode="numeric" maxlength="4" size="4" value="<?= e($part[4] ?? '') ?>" placeholder="<?= I18N::translate('Year') ?>" aria-label="<?= I18N::translate('Year') ?>">
+    </fieldset>
+<?php endif ?>

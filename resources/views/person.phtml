@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Bonsai\Http\PersonPage;
+use Bonsai\Http\PhotoPage;
 use Bonsai\BonsaiModule;
 use Bonsai\PersonPresenter;
 use Bonsai\Reliability;
@@ -18,7 +19,6 @@ use Fisharebest\Webtrees\Tree;
  */
 
 $person     = $page->person;
-$portrait   = $page->portrait();
 $occupation = $page->occupation();
 $relatives  = $page->relatives();
 $stories    = $page->stories();
@@ -33,11 +33,7 @@ $places     = $page->places();
     <div class="bonsai-side">
         <section class="bonsai-card bonsai-identity">
             <div class="bonsai-print">
-                <?php if ($portrait !== null) : ?>
-                    <?= $portrait->displayImage(420, 420, 'crop', ['class' => 'bonsai-portrait', 'alt' => strip_tags($person->fullName())]) ?>
-                <?php else : ?>
-                    <svg class="bonsai-portrait" viewBox="0 0 100 100" aria-hidden="true"><path d="M10 100C12 74 31 68 50 68s38 6 40 32z"/><ellipse cx="50" cy="42" rx="18" ry="22"/></svg>
-                <?php endif ?>
+                <?= view($module->name() . '::portrait', ['alt' => strip_tags($person->fullName()), 'page' => $page, 'size' => 420]) ?>
             </div>
             <h1><?= $person->fullName() ?></h1>
             <p class="bonsai-lifespan"><?= view($module->name() . '::sex', ['sex' => $person->sex()]) ?> <?= $page->lifespan() ?></p>
@@ -85,7 +81,7 @@ $places     = $page->places();
                 <div class="bonsai-photos">
                     <?php foreach ($photos as $photo) : ?>
                         <figure class="bonsai-print">
-                            <a href="<?= e($photo->imageUrl(1600, 1600, 'contain')) ?>">
+                            <a href="<?= e(PhotoPage::url($photo->media())) ?>">
                                 <img src="<?= e($photo->imageUrl(480, 360, 'crop')) ?>" width="480" height="360" loading="lazy" alt="<?= e(strip_tags($photo->media()->fullName())) ?>">
                             </a>
                             <figcaption><?= $photo->media()->fullName() ?></figcaption>

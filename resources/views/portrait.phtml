@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\PersonPresenter;
+
+/**
+ * A square portrait, centered on the face when it is known.
+ *
+ * @var string          $alt
+ * @var PersonPresenter $page
+ * @var int             $size
+ */
+
+$crop = $page->portraitCrop();
+
+?>
+<?php if ($page->portrait() === null) : ?>
+    <svg class="bonsai-portrait" viewBox="0 0 100 100" aria-hidden="true"><path d="M10 100C12 74 31 68 50 68s38 6 40 32z"/><ellipse cx="50" cy="42" rx="18" ry="22"/></svg>
+<?php elseif ($crop === null) : ?>
+    <img class="bonsai-portrait" src="<?= e($page->portraitUrl($size, $size)) ?>" width="<?= $size ?>" height="<?= $size ?>" alt="<?= e($alt) ?>">
+<?php else : ?>
+    <div class="bonsai-portrait bonsai-crop"><img src="<?= e($page->portraitUrl($size, $size)) ?>" alt="<?= e($alt) ?>" style="<?= sprintf('width: %.2F%%; transform: translate(-%.2F%%, -%.2F%%)', 10000 / $crop['width'], $crop['x'], $crop['y']) ?>"></div>
+<?php endif ?>

@@ -89,6 +89,15 @@ test('unusual data', () => {
     assert.deepStrictEqual(layout([], [], 0).positions, []);
 });
 
+test('photos that look the same', () => {
+    const { fingerprint, closest, SIZE } = require('../resources/js/hash.js').BonsaiHash;
+    const photo = (shape) => fingerprint(Uint8ClampedArray.from({ length: SIZE * SIZE * 4 }, (_, index) => shape((index >> 2) % SIZE / SIZE, Math.floor((index >> 2) / SIZE) / SIZE)));
+    const wave = (x, y) => 120 + 80 * Math.sin(9 * x + 4 * y) * Math.cos(7 * y);
+    const items = [{ print: photo((x, y) => 120 + 80 * Math.cos(5 * x - 8 * y)) }, { print: null }, { print: photo(wave) }];
+    assert.strictEqual(closest(photo((x, y) => wave(x, y) * 0.7 + 60), items), items[2], 'brighter copy');
+    assert.strictEqual(closest(photo((x, y) => 120 + 80 * Math.sin(14 * y)), items), null, 'another photo');
+});
+
 test('large trees', () => {
     [400, 10000].forEach((size) => {
         const { people, families } = randomTree(size);
