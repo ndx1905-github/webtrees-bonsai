@@ -508,14 +508,16 @@
             const touches = (link) => [link.center, ...link.partners.map((id) => people[id].x), ...link.children.map((id) => people[id].x)]
                 .some((x) => x > left - HALF_WIDTH && x < right + HALF_WIDTH);
 
-            // The lines of the close relatives stand out.
-            [false, true].forEach((near) => {
+            // The lines of the close relatives stand out, and those of the chosen person even more.
+            const chosen = people.indexOf(state.selected);
+            const strength = (link) => (link.partners.includes(chosen) || link.children.includes(chosen) ? 2 : link.near ? 1 : 0);
+            [0, 1, 2].forEach((near) => {
                 project();
                 pen.beginPath();
-                links.forEach((link) => link.near === near && (near || touches(link)) && trace(link));
+                links.forEach((link) => strength(link) === near && (near || touches(link)) && trace(link));
                 pen.setTransform(ratio, 0, 0, ratio, 0, 0);
                 pen.strokeStyle = colors.line;
-                pen.lineWidth = Math.max((near ? 2.6 : 2) * k, 0.6);
+                pen.lineWidth = Math.max([2, 3.2, 5][near] * k, [0.6, 1, 2][near]);
                 pen.globalAlpha = near ? 1 : k < 0.1 ? 0.55 : 0.4;
                 pen.stroke();
                 pen.globalAlpha = 1;
