@@ -854,10 +854,10 @@
             const x = familyX(family);
             const weight = family.partners.some((id) => people[id].block.tier < 3) ? 5 : 1;
             const level = family.children.length && people[family.children[0]].block.level;
-            // Children on the other side of the closest relatives than their parents: never worth a short line.
+            // Children on the other side of the closest relatives than their parents: worth a much longer line elsewhere.
             const wrong = family.children.length && sideOf(level, x) * sideOf(level, mean(family.children.map(personX))) < 0;
 
-            return sum + weight * family.children.reduce((total, id) => total + Math.abs(personX(id) - x) + (wrong ? 4 * PITCH : 0), 0);
+            return sum + (wrong ? 60 * PITCH : 0) + weight * family.children.reduce((total, id) => total + Math.abs(personX(id) - x), 0);
         }, 0);
         const middleOf = (chain) => {
             const list = blocksOf(chain);
@@ -876,7 +876,11 @@
             const level = blocksOf(chain)[0].level;
             const row = [...new Set(rows[level].map((block) => block.chain))].filter((other) => other !== chain);
             const next = row.findIndex((other) => middleOf(other) > x);
-            row.splice(next < 0 ? row.length : next, 0, chain);
+            const inner = row.map((other, index) => (blocksOf(other).some((block) => block.tier < 3) ? index : -1)).filter((index) => index >= 0);
+            const wanted = next < 0 ? row.length : next;
+            // Never among the closest relatives: at their edge, on the wanted side.
+            const place = !inner.length ? wanted : sideOf(level, x) < 0 ? Math.min(wanted, inner[0]) : Math.max(wanted, inner[inner.length - 1] + 1);
+            row.splice(place, 0, chain);
             rows[level] = row.flatMap((other) => blocksOf(other));
             const shift = x - middleOf(chain);
             blocksOf(chain).forEach((block) => {
@@ -887,11 +891,12 @@
                 .filter((below) => isFree.has(below) && !moved.has(below))
                 .forEach((below) => moved.has(below) || move(below, middleOf(below) + aim(below, true, false), moved));
         };
-        const tried = new Set();
+        // Another move may have made room: each set of siblings has a second chance.
+        const tried = new Map();
         let now = cost();
 
-        for (let trials = 0; trials < 40; trials++) {
-            const wrong = free.filter((chain) => !tried.has(chain))
+        for (let trials = 0; trials < 80; trials++) {
+            const wrong = free.filter((chain) => (tried.get(chain) || 0) < 2)
                 .flatMap((chain) => [aim(chain, true, false), aim(chain, false, true)].map((gap) => ({ chain, gap })))
                 .filter(({ chain, gap }) => Math.abs(gap) > 2 * PITCH && sideOf(blocksOf(chain)[0].level, middleOf(chain)) * sideOf(blocksOf(chain)[0].level, middleOf(chain) + gap) < 0)
                 .sort((first, second) => Math.abs(second.gap) - Math.abs(first.gap))[0];
@@ -904,11 +909,10 @@
             move(wrong.chain, middleOf(wrong.chain) + wrong.gap, new Set());
             placeAll(12);
             const then = cost();
-            tried.add(wrong.chain);
+            tried.set(wrong.chain, (tried.get(wrong.chain) || 0) + 1);
 
             if (then < now) {
                 now = then;
-                tried.clear();
             } else {
                 before.rows.forEach((row, level) => {
                     rows[level] = row;
