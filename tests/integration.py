@@ -2,6 +2,7 @@
 """Checks Bonsai on a real webtrees site, once per role. Usage: tests/integration.py DIRECTORY [PORT]"""
 import html
 import http.cookiejar
+import json
 import pathlib
 import re
 import subprocess
@@ -91,6 +92,20 @@ try:
     check("member: confidential page is denied", status == 403 and "1930" not in page)
     status, _, _ = member.person("I999")
     check("member: unknown person is a 404", status == 404)
+
+    status, page, _ = member.get("/tree/demo/bonsai")
+    check("member: tree page opens", status == 200 and 'id="bonsai-tree"' in page)
+    data = json.loads(member.get("/tree/demo/bonsai/data")[1])
+    people = {person["id"]: person for person in data["people"]}
+    check("member: tree data", people["I1"]["birth"] == 1901 and people["I1"]["origin"] == "Norway" and people["I1"]["photos"] == 1 and "photo" in people["I2"]["missing"])
+    names = [[data["people"][i]["id"] for i in family["partners"] + family["children"]] for family in data["families"]]
+    check("member: family links", ["I2", "I1", "I4"] in names and ["I5", "I1"] in names)
+    check("member: confidential person only has a name in the tree", set(people.get("I3", {})) <= {"id", "name", "first", "private"})
+    status, page, _ = member.get("/tree/demo/bonsai/panel/I1")
+    check("member: panel", status == 200 and "suitcase" in page and "Secret mission" not in page and "<script>alert" not in page)
+    check("member: confidential panel is denied", member.get("/tree/demo/bonsai/panel/I3")[0] == 403)
+    check("visitor: no tree data", "Nora" not in visitor.get("/tree/demo/bonsai/data")[1] and "Nora" not in visitor.get("/tree/demo/bonsai/panel/I1")[1])
+    check("no role: no tree data", Browser("none").get("/tree/demo/bonsai/data")[0] == 403)
 
     image = html.unescape(re.search(r'<img src="([^"]+)" width="480"', member.person("I1")[1]).group(1))
     with member.opener.open(image) as response:

@@ -126,7 +126,7 @@ final class TreePresenter
             'id'      => $person->xref(),
             'name'    => $name,
             'first'   => $first,
-            'surname' => trim((string) ($names['surn'] ?? ''), '@N. '),
+            'surname' => ($names['surn'] ?? '') === Individual::NOMEN_NESCIO ? '' : (string) ($names['surn'] ?? ''),
             'birth'   => $birth->isOK() ? $birth->gregorianYear() : 0,
             'life'    => self::plain($person->lifespan()),
             'origin'  => trim((string) array_pop($places)),

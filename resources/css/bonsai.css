@@ -5,6 +5,8 @@
     --action: #33292a; --action-ink: #fdf9f2; --focus: #a34c08;
     --display: "Caveat", cursive; --text: "Figtree", system-ui, sans-serif;
     --h1: 700 2.9rem/1 var(--display); --h2: 700 2.1rem/1.1 var(--display); --caption: 700 1.3rem/1.2 var(--display);
+    --ground: #33292a; --line: #a8958a; --select: #ffd98a; --photo: #ffd98a; --photo-ink: #33241c; --missing: #a92f2f; --missing-ink: #ffffff; --neutral: #a99a92; --layer-ink: #241a16;
+    --palette: #6fa8c9, #e08a5b, #93b56b, #c99ac0, #e6c34f, #6fbfae, #d98c8c, #b9a7e0;
     --shadow: 0 4px 10px rgb(0 0 0 / .35); --print-border: 8px; --tilt: 1; --radius: 23px;
     margin: 0; background: var(--page); color: var(--page-ink); font: 400 1rem/1.5 var(--text);
 }
@@ -14,6 +16,8 @@
     --action: #1c3bc7; --action-ink: #ffffff; --focus: #1c3bc7;
     --display: "Instrument Sans", system-ui, sans-serif; --text: "Instrument Sans", system-ui, sans-serif;
     --h1: 500 2rem/1.15 var(--display); --h2: 600 1.25rem/1.3 var(--display); --caption: 400 .875rem/1.4 var(--text);
+    --ground: #eef0f1; --line: #7d8388; --select: #1c3bc7; --photo: #16181b; --photo-ink: #ffffff; --missing: #c4231f; --neutral: #b9bfc4; --layer-ink: #101214;
+    --palette: #7f9ef0, #ef9048, #1fb39a, #c98fd0, #f0c63a, #5fb6d9, #e58080, #a3c25a;
     --shadow: none; --print-border: 0; --tilt: 0; --radius: 0;
 }
 .bonsai-magazine {
@@ -22,6 +26,8 @@
     --action: #10131f; --action-ink: #ffffff; --focus: #c3123f;
     --display: "Anton", Impact, sans-serif; --text: "Archivo", system-ui, sans-serif;
     --h1: 400 3rem/1.12 var(--display); --h2: 400 1.7rem/1.2 var(--display); --caption: 700 .875rem/1.4 var(--text);
+    --ground: #dfeaf2; --line: #10131f; --select: #c3123f; --photo: #10131f; --photo-ink: #ffffff; --missing: #c3123f; --neutral: #ffffff; --layer-ink: #10131f;
+    --palette: #5ab4ee, #ff7b8d, #5fd0a0, #c9a2ff, #ffd84a, #ffad5c, #8fe0e0, #d3d96a;
     --shadow: none; --print-border: 0; --tilt: 0; --radius: 0;
 }
 .bonsai *, .bonsai *::before { box-sizing: border-box; }
@@ -74,6 +80,61 @@
 .bonsai-to-confirm { border-style: dashed; }
 .bonsai-no-source { border-color: transparent; color: var(--muted); font-weight: 400; }
 .bonsai-classic { margin: 0; }
+
+.bonsai-header nav { display: flex; flex-wrap: wrap; gap: 1.5rem; flex-grow: 1; font-weight: 600; }
+.bonsai-header nav a { padding: .7rem 0; text-decoration: none; }
+.bonsai-header nav [aria-current] { text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 2px; }
+
+/* Interactive tree */
+.bonsai-screen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 36rem; }
+.bonsai-screen .bonsai-header { width: 100%; max-width: none; padding: .5rem 1.5rem; }
+.bonsai-layers { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding: .25rem 1.5rem .75rem; }
+.bonsai-layers fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0; padding: 0; border: 0; }
+.bonsai-layers legend { float: left; padding: 0; margin-right: .4rem; font-weight: 600; }
+.bonsai-layers label { position: relative; }
+.bonsai-layers label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bonsai-layers label span { display: block; padding: .55rem 1rem; border: 1px solid currentcolor; border-radius: var(--radius); font-weight: 600; line-height: 1.5; }
+.bonsai-layers label input:checked + span { background: var(--page-ink); border-color: var(--page-ink); color: var(--page); }
+.bonsai-layers label input:focus-visible + span { outline: 3px solid var(--select); outline-offset: 2px; }
+.bonsai-search { position: relative; flex: 0 1 17rem; margin-left: auto; }
+.bonsai-search input { width: 100%; height: 44px; padding: 0 1rem; border: 1px solid var(--muted); border-radius: var(--radius); background: var(--card); color: var(--ink); font: inherit; }
+.bonsai-results { position: absolute; z-index: 5; top: 50px; right: 0; left: 0; padding: .5rem; background: var(--card); color: var(--ink); box-shadow: 0 10px 24px rgb(0 0 0 / .3); }
+.bonsai-results button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; width: 100%; min-height: 44px; padding: .5rem; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.bonsai-results button:hover { background: var(--rule); }
+.bonsai-stage { display: flex; flex: 1 1 0; min-height: 0; }
+.bonsai-canvas { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; background: var(--ground); }
+#bonsai-view { display: block; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#bonsai-view:focus-visible { outline-offset: -3px; }
+.bonsai-status { position: absolute; top: .75rem; left: 4.5rem; margin: 0; padding: .3rem .75rem; background: var(--card); color: var(--ink); font-size: .9rem; pointer-events: none; }
+.bonsai-zoom { position: absolute; top: .75rem; right: .75rem; display: grid; gap: .4rem; }
+.bonsai-zoom button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card); color: var(--ink); cursor: pointer; }
+.bonsai-legend { position: absolute; bottom: .75rem; left: 4.5rem; display: flex; flex-wrap: wrap; gap: .2rem 1rem; max-width: calc(100% - 18rem); padding: .5rem .75rem; background: var(--card); color: var(--ink); font-size: .85rem; }
+.bonsai-legend:empty { display: none; }
+.bonsai-legend span { display: flex; align-items: center; gap: .4rem; }
+.bonsai-legend i { width: 1rem; height: .75rem; border: 1px solid var(--rule); }
+.bonsai-map { position: absolute; right: .75rem; bottom: .75rem; width: 200px; height: 70px; border: 2px solid var(--card); touch-action: none; cursor: pointer; }
+.bonsai-panel { flex: 0 0 23.5rem; padding: 1.5rem; overflow-y: auto; background: var(--accent); color: var(--accent-ink); }
+.bonsai-panel h2 { margin: 0; font: var(--h2); }
+.bonsai-panel p { margin: .4rem 0 0; }
+.bonsai-panel-head { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 1.1rem; align-items: center; }
+.bonsai-panel-head .bonsai-print { rotate: calc(var(--tilt) * -2deg); }
+.bonsai-excerpt { display: -webkit-box; margin-top: 1.1rem; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+.bonsai-panel .bonsai-photos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-top: 1.1rem; }
+.bonsai-brief { margin: 1.1rem 0 0; padding: 0; list-style: none; }
+.bonsai-brief li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: .5rem; padding: .25rem 0; }
+.bonsai-panel .bonsai-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.4rem; }
+.bonsai-button { flex: 1 1 9rem; min-height: 46px; padding: .65rem 1rem; border: 2px solid var(--action); border-radius: var(--radius); background: var(--action); color: var(--action-ink); font: 700 1rem/1.4 var(--text); text-align: center; cursor: pointer; }
+.bonsai a.bonsai-button { color: var(--action-ink); text-decoration: none; }
+.bonsai .bonsai-button-light { background: transparent; color: var(--accent-ink); }
+
+@media (max-width: 56rem) {
+    .bonsai-screen { height: auto; }
+    .bonsai-stage { flex-direction: column; flex: none; }
+    .bonsai-canvas { flex: none; height: 68vh; height: 68dvh; min-height: 24rem; }
+    .bonsai-panel { flex: none; }
+    .bonsai-search { flex: 1 1 100%; }
+    .bonsai-legend { left: .75rem; bottom: 5.75rem; max-width: calc(100% - 1.5rem); }
+}
 
 @media (max-width: 40rem) {
     .bonsai-events li { grid-template-columns: minmax(0, 1fr) auto; }

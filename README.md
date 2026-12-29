@@ -2,7 +2,7 @@
 
 A modern, photo-first interface for [webtrees](https://webtrees.net): family tree, photos, timeline and map.
 
-**Early development.** The person page is the first available view. See [the status](docs/STATUS.md).
+**Early development.** Available today, read-only: the interactive tree (tree and circle views, layers, search) and the person page. See [the status](docs/STATUS.md).
 
 ## Principles
 
@@ -24,9 +24,14 @@ A modern, photo-first interface for [webtrees](https://webtrees.net): family tre
 
 To uninstall it, delete `modules_v4/bonsai`.
 
+## Update
+
+If you installed Bonsai with git, run `git pull` in `modules_v4/bonsai`.
+
 ## Development
 
 ```sh
+node --test tests/layout.test.js                 # layout of the tree
 tests/setup.sh /tmp/bonsai-test                  # disposable site with an invented family
 python3 tests/integration.py /tmp/bonsai-test    # access rules and pages, for each role
 ```

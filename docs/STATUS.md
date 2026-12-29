@@ -11,19 +11,20 @@ Never write personal data, site addresses or credentials in this file.
 - `tests/setup.sh`: disposable webtrees site with an invented family.
 - `tests/integration.py`: access rules for each role, escaping, photos, styles. All checks pass on webtrees 2.2.8 with PHP 8.3.
 - `.github/workflows/tests.yml`: passes on GitHub with PHP 8.3 and 8.4.
+- Interactive tree (0.2.0): tree and circle views, colors by branch or origin, markers for photos, stories and missing data, search, person panel. Tried with 541 invented people: ready in 0.7 s, under 2 ms per frame. The layout alone takes 0.7 s for 10,000 people.
 
 ## Good to know
 
 - webtrees hides a family event when any member of the family is confidential. Bonsai follows this rule.
 - webtrees may show the name of a private person to members (setting "Show names of private individuals"). Bonsai then shows the name without a link or dates.
+- `tests/large_tree.py` writes an invented family of any size, to try the tree at scale.
+- `resources/js/layout.js` places people without any dependency on the page.
 
 ## Next
 
-1. First installation on a real site.
-2. Installable release (zip).
-3. Interactive tree (tree and circle views) with layers.
-4. Photos: batch import, faces, back of the photo, places and events, duplicates.
-5. Timelines, then map, then military journeys.
+1. Photos: batch import, faces, back of the photo, places and events, duplicates. First feature that writes to webtrees.
+2. Timelines, then map, then military journeys.
+3. Installable release (zip).
 
 ## Decisions
 

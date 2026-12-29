@@ -1,0 +1,938 @@
+/**
+ * Interactive family tree. Only draws what is visible, with a level of detail that depends on the zoom.
+ */
+(function () {
+    'use strict';
+
+    const { layout, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT } = window.BonsaiLayout;
+    const HALF_WIDTH = CARD_WIDTH / 2;
+    const HALF_HEIGHT = CARD_HEIGHT / 2;
+    const START = 1.66; // Circle view: angle of the first person.
+    const NEAR = 0.46;  // Zoom from which cards are complete.
+    const MIDDLE = 0.2; // Zoom from which first names are readable.
+
+    const root = document.getElementById('bonsai-tree');
+    const settings = JSON.parse(root.dataset.settings);
+    const text = settings.text;
+    const canvas = document.getElementById('bonsai-view');
+    const map = document.getElementById('bonsai-map');
+    const status = document.getElementById('bonsai-status');
+    const panel = document.getElementById('bonsai-panel');
+    const layers = document.getElementById('bonsai-layers');
+    const legend = document.getElementById('bonsai-legend');
+    const search = document.getElementById('bonsai-search');
+    const results = document.getElementById('bonsai-results');
+    const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const css = getComputedStyle(document.body);
+    const token = (name) => css.getPropertyValue(`--${name}`).trim();
+    const fonts = { display: token('display'), text: token('text') };
+    const album = settings.style === 'album';
+    const magazine = settings.style === 'magazine';
+    const colors = Object.fromEntries(['ground', 'line', 'select', 'photo', 'photo-ink', 'missing', 'missing-ink', 'neutral', 'layer-ink', 'page-ink', 'card', 'ink', 'muted', 'silhouette', 'silhouette-bg'].map((name) => [name, token(name)]));
+    const palette = token('palette').split(',').map((color) => color.trim());
+    const plain = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+    /** Branches: one color for the relatives of each grandparent, one for the descendants of the parents. */
+    function findBranches(people, families, focus) {
+        const parentsOf = people.map(() => []);
+        const childOf = people.map(() => []);
+        families.forEach((family) => {
+            family.partners.forEach((id) => parentsOf[id].push(family));
+            family.children.forEach((id) => childOf[id].push(family));
+        });
+        const parents = (id) => childOf[id].flatMap((family) => family.partners);
+        const descend = (starts) => {
+            const found = new Set(starts);
+            [...found].forEach(function visit(id) {
+                parentsOf[id].forEach((family) => family.children.forEach((child) => {
+                    if (!found.has(child)) {
+                        found.add(child);
+                        visit(child);
+                    }
+                }));
+            });
+
+            return found;
+        };
+        const relatives = (start) => {
+            const ancestors = new Set([start]);
+            [...ancestors].forEach(function visit(id) {
+                parents(id).forEach((parent) => {
+                    if (!ancestors.has(parent)) {
+                        ancestors.add(parent);
+                        visit(parent);
+                    }
+                });
+            });
+
+            return descend(ancestors);
+        };
+
+        const branch = people.map(() => -1);
+        const names = [];
+
+        if (focus < 0) {
+            return { branch, names };
+        }
+
+        const common = descend(parents(focus).length ? parents(focus) : [focus]);
+        const grandparents = parents(focus).flatMap(parents);
+        const starts = grandparents.length ? grandparents : parents(focus);
+        starts.slice(0, 6).forEach((start) => {
+            names.push(people[start].surname || people[start].name);
+            relatives(start).forEach((id) => {
+                if (branch[id] < 0 && !common.has(id)) {
+                    branch[id] = names.length - 1;
+                }
+            });
+        });
+        names.push(text.common);
+        common.forEach((id) => {
+            branch[id] = names.length - 1;
+        });
+
+        return { branch, names };
+    }
+
+    function start(data) {
+        const { people, families } = data;
+
+        if (!people.length) {
+            status.textContent = text.none;
+
+            return;
+        }
+
+        const focus = Math.max(0, people.findIndex((person) => person.id === settings.focus));
+        const placed = layout(people, families, focus);
+        people.forEach((person, id) => {
+            Object.assign(person, placed.positions[id], { key: plain(person.name), missing: person.missing || [], photos: person.photos || 0 });
+        });
+        const rows = placed.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
+        const links = placed.links.slice().sort((a, b) => a.level - b.level);
+
+        // Layers.
+        const { branch, names } = findBranches(people, families, focus);
+        const origins = Object.entries(people.reduce((count, person) => {
+            if (person.origin) {
+                count[person.origin] = (count[person.origin] || 0) + 1;
+            }
+
+            return count;
+        }, {})).sort((a, b) => b[1] - a[1]).slice(0, palette.length).map(([name]) => name);
+        people.forEach((person, id) => {
+            person.colors = {
+                branch: branch[id] < 0 ? colors.neutral : palette[branch[id] % palette.length],
+                origin: origins.includes(person.origin) ? palette[origins.indexOf(person.origin)] : colors.neutral,
+                none: colors.neutral,
+            };
+        });
+
+        const state = { view: 'tree', color: 'branch', photos: true, missing: false, selected: people[focus] };
+        const view = { k: 0.8, x: 0, y: 0, vx: 0, vy: 0, target: 0.8, anchor: null, flight: null };
+        const pointers = new Map();
+        const images = new Map();
+        const labels = new Map();
+        let queue = [];
+        let loading = 0;
+        let width = 1;
+        let height = 1;
+        let ratio = 1;
+        let frame = 0;
+        let before = 0;
+        let moved = 0;
+        let last = 0;
+        let miniature = null;
+        let pen = canvas.getContext('2d');
+
+        const circle = () => state.view === 'circle';
+        const bounds = () => (circle() ? { x0: -placed.radius, x1: placed.radius, y0: -placed.radius, y1: placed.radius } : placed.bounds);
+        /** Far away, generations keep a readable height: only the width shrinks. */
+        const vertical = () => (circle() ? view.k : Math.max(view.k, Math.min(0.2, (height - 90) / (placed.bounds.y1 - placed.bounds.y0))));
+        const fitting = () => {
+            const box = bounds();
+
+            return circle() ? (Math.min(width, height) - 20) / (box.x1 - box.x0) : Math.min(0.9, (width - 40) / (box.x1 - box.x0), Math.max(0.2, (height - 90) / (box.y1 - box.y0)));
+        };
+        const limit = (k) => Math.max(fitting(), Math.min(circle() ? 0.6 : 2.2, k));
+        const world = (x, y) => [view.x + (x - width / 2) / view.k, view.y + (y - height / 2) / vertical()];
+        const spot = (person) => (circle() ? [person.cx, person.cy] : [person.x, person.y]);
+
+        function wake() {
+            if (!frame) {
+                before = performance.now();
+                frame = requestAnimationFrame(tick);
+            }
+        }
+
+        function zoom(factor, x = width / 2, y = height / 2) {
+            view.flight = null;
+            view.vx = view.vy = 0;
+            view.target = limit(view.target * factor);
+            view.anchor = [x, y, ...world(x, y)];
+            wake();
+        }
+
+        function travel(x, y, k, duration) {
+            const zoomed = limit(k);
+            view.anchor = null;
+            view.vx = view.vy = 0;
+
+            if (calm.matches || !duration) {
+                Object.assign(view, { x, y, k: zoomed, target: zoomed, flight: null });
+            } else {
+                const distance = Math.hypot(x - view.x, y - view.y);
+                const seen = limit(Math.min(view.k, zoomed, width * 0.7 / Math.max(1, distance)));
+                view.flight = { t: 0, duration, from: [view.x, view.y, view.k], to: [x, y, zoomed], dip: duration > 300 ? Math.max(0, Math.log(Math.min(view.k, zoomed) / seen)) : 0 };
+            }
+
+            wake();
+        }
+
+        function reach(person, k) {
+            const [x, y] = spot(person);
+            const distance = Math.hypot(x - view.x, y - view.y) * view.k;
+            travel(x, y, circle() ? 0.2 : k || Math.max(0.7, view.k), distance > width ? 1100 : 550);
+        }
+
+        function seeAll() {
+            const box = bounds();
+            travel((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, fitting(), 900);
+        }
+
+        function tick(now) {
+            const elapsed = Math.max(1, Math.min(50, now - before));
+            const box = bounds();
+            let more = false;
+            frame = 0;
+
+            if (view.flight) {
+                const flight = view.flight;
+                flight.t = Math.min(1, flight.t + elapsed / flight.duration);
+                const eased = flight.t < 0.5 ? 4 * flight.t ** 3 : 1 - (2 - 2 * flight.t) ** 3 / 2;
+                view.x = flight.from[0] + (flight.to[0] - flight.from[0]) * eased;
+                view.y = flight.from[1] + (flight.to[1] - flight.from[1]) * eased;
+                view.k = view.target = Math.exp(Math.log(flight.from[2]) + Math.log(flight.to[2] / flight.from[2]) * eased - flight.dip * Math.sin(Math.PI * eased));
+                more = flight.t < 1;
+
+                if (!more) {
+                    view.flight = null;
+                }
+            } else if (view.anchor) {
+                view.k *= (view.target / view.k) ** (calm.matches ? 1 : 1 - Math.exp(-elapsed / 70));
+                more = Math.abs(view.target / view.k - 1) > 0.002;
+
+                if (!more) {
+                    view.k = view.target;
+                }
+
+                const [x, y, wx, wy] = view.anchor;
+                view.x = wx - (x - width / 2) / view.k;
+                view.y = wy - (y - height / 2) / vertical();
+
+                if (!more) {
+                    view.anchor = null;
+                }
+            } else if (!pointers.size && Math.hypot(view.vx, view.vy) > 0.02) {
+                view.x += view.vx * elapsed / view.k;
+                view.y += view.vy * elapsed / vertical();
+                view.vx *= Math.exp(-elapsed / 280);
+                view.vy *= Math.exp(-elapsed / 280);
+                more = true;
+            }
+
+            view.x = Math.max(box.x0, Math.min(box.x1, view.x));
+            view.y = Math.max(box.y0, Math.min(box.y1, view.y));
+            draw();
+
+            if (more) {
+                before = now;
+                frame = requestAnimationFrame(tick);
+            }
+        }
+
+        const firstAfter = (list, x) => {
+            let low = 0;
+            let high = list.length;
+
+            while (low < high) {
+                const middle = low + high >> 1;
+
+                if (list[middle].x < x) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+
+            return low;
+        };
+
+        function personAt(px, py) {
+            const [x, y] = world(px, py);
+
+            if (circle()) {
+                const radius = Math.hypot(x, y);
+                const row = rows.find((candidate) => Math.abs(candidate.radius - radius) < CELL / 2 + 20);
+                let angle = Math.atan2(y, x) - START;
+
+                while (angle < -0.09) {
+                    angle += 2 * Math.PI;
+                }
+
+                return row ? row.people.find((person) => Math.abs(person.angle - angle) * radius < SLOT / 2) || null : null;
+            }
+
+            const row = rows.find((candidate) => Math.abs(candidate.y - y) < HALF_HEIGHT + 4 / vertical());
+
+            if (!row) {
+                return null;
+            }
+
+            const index = firstAfter(row.people, x);
+            const near = [row.people[index - 1], row.people[index]].filter(Boolean).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+
+            return near && Math.abs(near.x - x) < HALF_WIDTH + 5 / view.k ? near : null;
+        }
+
+        function picture(person) {
+            if (!person.image) {
+                return null;
+            }
+
+            const known = images.get(person);
+
+            if (known) {
+                return known.complete && known.naturalWidth ? known : null;
+            }
+
+            queue.push(person);
+
+            return null;
+        }
+
+        /** Loads the portraits that are on the screen, a few at a time. */
+        function loadPictures() {
+            while (loading < 6 && queue.length) {
+                const person = queue.shift();
+
+                if (images.has(person)) {
+                    continue;
+                }
+
+                const image = new Image();
+                const done = () => {
+                    loading--;
+                    wake();
+                };
+                loading++;
+                image.onload = done;
+                image.onerror = done;
+                image.src = person.image;
+                images.set(person, image);
+            }
+
+            queue = [];
+        }
+
+        function badge(x, y, label, background, ink, right) {
+            pen.font = `700 12px ${fonts.text}`;
+            const size = pen.measureText(label).width + 14;
+            const left = right ? x - size : x;
+            pen.fillStyle = background;
+            pen.beginPath();
+            pen.roundRect(left, y, size, 20, album ? 10 : 0);
+            pen.fill();
+            pen.fillStyle = ink;
+            pen.fillText(label, left + size / 2, y + 14.5);
+        }
+
+        function portrait(person, x, y, w, h) {
+            const image = picture(person);
+
+            if (image) {
+                pen.drawImage(image, x, y, w, h);
+
+                return;
+            }
+
+            pen.fillStyle = colors['silhouette-bg'];
+            pen.fillRect(x, y, w, h);
+            pen.fillStyle = colors.silhouette;
+            pen.beginPath();
+            pen.ellipse(x + w / 2, y + h * 0.42, w * 0.15, h * 0.23, 0, 0, 7);
+            pen.fill();
+            pen.beginPath();
+            pen.ellipse(x + w / 2, y + h, w * 0.34, h * 0.27, 0, Math.PI, 0);
+            pen.fill();
+        }
+
+        function card(person, id) {
+            const color = person.colors[state.color];
+            const selected = person === state.selected;
+            pen.save();
+            pen.translate(person.x, person.y);
+
+            if (album) {
+                pen.rotate([-0.022, 0.014, -0.008, 0.02][id % 4]);
+                pen.fillStyle = 'rgba(0,0,0,.32)';
+                pen.fillRect(-HALF_WIDTH + 4, -HALF_HEIGHT + 5, CARD_WIDTH, CARD_HEIGHT);
+            }
+
+            if (selected) {
+                pen.fillStyle = colors.select;
+                pen.fillRect(-HALF_WIDTH - 6, -HALF_HEIGHT - 6, CARD_WIDTH + 12, CARD_HEIGHT + 12);
+            }
+
+            pen.fillStyle = magazine ? colors['page-ink'] : colors.card;
+            pen.fillRect(-HALF_WIDTH, -HALF_HEIGHT, CARD_WIDTH, CARD_HEIGHT);
+            portrait(person, magazine ? -HALF_WIDTH : -54, magazine ? -HALF_HEIGHT : -69, magazine ? CARD_WIDTH : 108, magazine ? 104 : 93);
+            pen.fillStyle = color;
+
+            if (album) {
+                pen.fillRect(-30, -86, 60, 18);
+            } else {
+                pen.fillRect(-HALF_WIDTH, magazine ? 27 : 70, CARD_WIDTH, 7);
+            }
+
+            pen.fillStyle = magazine ? colors.card : colors.ink;
+            pen.font = album ? `700 25px ${fonts.display}` : magazine ? `400 20px ${fonts.display}` : `600 15px ${fonts.display}`;
+            pen.fillText(person.first, 0, magazine ? 55 : 46, 114);
+            pen.font = `600 12px ${fonts.text}`;
+            pen.fillText(person.life || '', 0, 64 + (magazine ? 7 : 0), 116);
+            pen.restore();
+
+            if (state.photos && (person.photos || person.story)) {
+                badge(person.x - 66, person.y - 66, person.photos ? `${person.photos} ${person.photos > 1 ? text.photos : text.onePhoto}` : text.story, colors.photo, colors['photo-ink'], false);
+            }
+
+            if (state.missing && person.missing.length) {
+                badge(person.x + 66, person.y - 66, text[person.missing[0]] + (person.missing.length > 1 ? ` +${person.missing.length - 1}` : ''), colors.missing, colors['missing-ink'], true);
+            }
+        }
+
+        function drawTree() {
+            const ky = vertical();
+            const k = view.k;
+            const [left, top] = world(0, 0);
+            const [right, bottom] = world(width, height);
+            const project = () => pen.setTransform(ratio * k, 0, 0, ratio * ky, ratio * (width / 2 - view.x * k), ratio * (height / 2 - view.y * ky));
+            project();
+            pen.beginPath();
+            links.forEach((link) => {
+                const partners = link.partners.map((id) => people[id].x);
+
+                if (Math.max(link.to, ...partners) < left || Math.min(link.from, ...partners) > right || link.y > bottom || (link.y < top - 900 && link.bus < top - 900)) {
+                    return;
+                }
+
+                if (partners.length > 1) {
+                    pen.moveTo(Math.min(...partners), link.y);
+                    pen.lineTo(Math.max(...partners), link.y);
+                }
+
+                if (link.children.length) {
+                    if (partners.length) {
+                        pen.moveTo(link.center, link.y);
+                        pen.lineTo(link.center, link.bus);
+                    }
+
+                    pen.moveTo(link.from, link.bus);
+                    pen.lineTo(link.to, link.bus);
+                    link.children.forEach((id) => {
+                        pen.moveTo(people[id].x, link.bus);
+                        pen.lineTo(people[id].x, people[id].y - HALF_HEIGHT);
+                    });
+                }
+            });
+            pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+            pen.strokeStyle = colors.line;
+            pen.lineWidth = Math.max(2 * k, 0.6);
+            pen.globalAlpha = k < 0.1 ? 0.55 : 1;
+            pen.stroke();
+            pen.globalAlpha = 1;
+            project();
+            pen.textAlign = 'center';
+            rows.forEach((row) => {
+                if (row.y + HALF_HEIGHT + 20 < top || row.y - HALF_HEIGHT - 20 > bottom) {
+                    return;
+                }
+
+                for (let i = firstAfter(row.people, left - 90); i < row.people.length && row.people[i].x < right + 90; i++) {
+                    const person = row.people[i];
+
+                    if (k > NEAR) {
+                        card(person, row.members[i]);
+                        continue;
+                    }
+
+                    const faded = state.missing && !person.missing.length;
+                    const selected = person === state.selected;
+
+                    if (selected) {
+                        const size = Math.max(CARD_WIDTH + 24, 7 / k);
+                        pen.fillStyle = colors.select;
+                        pen.fillRect(person.x - size / 2, person.y - HALF_HEIGHT - 14, size, CARD_HEIGHT + 28);
+                    }
+
+                    pen.globalAlpha = faded ? 0.28 : 1;
+                    pen.fillStyle = person.colors[state.color];
+                    pen.fillRect(person.x - HALF_WIDTH, person.y - HALF_HEIGHT, CARD_WIDTH, CARD_HEIGHT);
+                    pen.globalAlpha = 1;
+
+                    if (k > MIDDLE && !faded) {
+                        pen.fillStyle = colors['layer-ink'];
+                        pen.font = album ? `700 38px ${fonts.display}` : `600 28px ${fonts.display}`;
+                        pen.fillText(person.first, person.x, person.y + 2, 116);
+                        pen.font = `600 25px ${fonts.text}`;
+                        pen.fillText(person.birth || '', person.x, person.y + 40);
+                    }
+                }
+            });
+
+            // Approximate year of each generation.
+            pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+            pen.globalAlpha = 0.86;
+            pen.fillStyle = colors.ground;
+            pen.fillRect(0, 0, 56, height);
+            pen.globalAlpha = 1;
+            pen.fillStyle = colors['page-ink'];
+            pen.font = `600 12px ${fonts.text}`;
+            pen.textAlign = 'left';
+            rows.forEach((row) => {
+                const y = (row.y - view.y) * ky + height / 2;
+
+                if (row.year && y > 12 && y < height - 12) {
+                    pen.fillText(`± ${row.year}`, 9, y + 4);
+                }
+            });
+        }
+
+        /** Names are drawn once, then reused while moving. */
+        function label(person) {
+            let image = labels.get(person);
+
+            if (image) {
+                return image;
+            }
+
+            if (labels.size > 1500) {
+                labels.clear();
+            }
+
+            image = document.createElement('canvas');
+            image.width = CELL * ratio / 2;
+            image.height = 64 * ratio;
+            const ink = image.getContext('2d');
+            ink.scale(ratio / 2, ratio / 2);
+            ink.fillStyle = colors['layer-ink'];
+            ink.font = album ? `700 60px ${fonts.display}` : `600 48px ${fonts.text}`;
+            ink.fillText(person.name, 18, 66, CELL - 80);
+            ink.font = `600 36px ${fonts.text}`;
+            ink.fillText(person.life || '', 18, 110, CELL - 36);
+            labels.set(person, image);
+
+            return image;
+        }
+
+        function drawCircle() {
+            const k = view.k;
+            const [left, top] = world(0, 0);
+            const [right, bottom] = world(width, height);
+            const scale = ratio * k;
+            const originX = ratio * (width / 2 - view.x * k);
+            const originY = ratio * (height / 2 - view.y * k);
+            const point = (angle, radius) => [Math.cos(angle + START) * radius, Math.sin(angle + START) * radius];
+            pen.setTransform(scale, 0, 0, scale, originX, originY);
+
+            if (k > 0.02) {
+                pen.beginPath();
+                links.forEach((link) => {
+                    if (!link.partners.length) {
+                        return;
+                    }
+
+                    const partners = link.partners.map((id) => people[id]);
+                    const angle = partners.reduce((sum, person) => sum + person.angle, 0) / partners.length;
+                    const inner = Math.max(...partners.map((person) => person.radius)) + CELL / 2;
+                    const from = point(angle, inner);
+                    link.children.forEach((id) => {
+                        const child = people[id];
+                        const to = point(child.angle, child.radius - CELL / 2);
+
+                        if (Math.max(from[0], to[0]) < left || Math.min(from[0], to[0]) > right || Math.max(from[1], to[1]) < top || Math.min(from[1], to[1]) > bottom) {
+                            return;
+                        }
+
+                        pen.moveTo(...from);
+
+                        if (k < 0.09) {
+                            pen.lineTo(...to);
+                        } else {
+                            const middle = (inner + child.radius - CELL / 2) / 2;
+                            pen.bezierCurveTo(...point(angle, middle), ...point(child.angle, middle), ...to);
+                        }
+                    });
+                });
+                pen.strokeStyle = colors.line;
+                pen.lineWidth = Math.max(5, 0.6 / k);
+                pen.stroke();
+            }
+
+            const margin = CELL / 2 + 80;
+            people.forEach((person) => {
+                if (person.cx < left - margin || person.cx > right + margin || person.cy < top - margin || person.cy > bottom + margin) {
+                    return;
+                }
+
+                const angle = person.angle + START;
+                const flip = Math.cos(angle) < 0 ? -1 : 1;
+                const cos = Math.cos(angle) * flip;
+                const sin = Math.sin(angle) * flip;
+                pen.setTransform(scale * cos, scale * sin, -scale * sin, scale * cos, originX + scale * person.cx, originY + scale * person.cy);
+
+                if (person === state.selected) {
+                    const border = Math.max(22, 3 / k);
+                    pen.fillStyle = colors.select;
+                    pen.fillRect(-CELL / 2 - border, -64 - border, CELL + 2 * border, 128 + 2 * border);
+                }
+
+                pen.globalAlpha = state.missing && !person.missing.length ? 0.28 : 1;
+                pen.fillStyle = person.colors[state.color];
+                pen.fillRect(-CELL / 2, -64, CELL, 128);
+
+                if (k > 0.115) {
+                    pen.drawImage(label(person), -CELL / 2, -64, CELL, 128);
+                }
+
+                if (state.photos && (person.photos || person.story) && k > 0.07) {
+                    pen.fillStyle = colors['layer-ink'];
+                    pen.beginPath();
+                    pen.arc(CELL / 2 - 34, -26, 15, 0, 7);
+                    pen.fill();
+                }
+
+                pen.globalAlpha = 1;
+            });
+        }
+
+        function drawMap() {
+            const box = bounds();
+            const target = map.getContext('2d');
+            const key = state.view + state.color + state.missing;
+            let sx = map.width / (box.x1 - box.x0);
+            let sy = map.height / (box.y1 - box.y0);
+            let shift = 0;
+
+            if (circle()) {
+                sx = sy;
+                shift = (map.width - map.height) / 2;
+            }
+
+            if (!miniature || miniature.key !== key) {
+                const image = document.createElement('canvas');
+                image.width = map.width;
+                image.height = map.height;
+                const ink = image.getContext('2d');
+                ink.fillStyle = colors.card;
+                ink.fillRect(0, 0, image.width, image.height);
+                people.forEach((person) => {
+                    const [x, y] = spot(person);
+                    const w = circle() ? 2.4 : Math.max(1.4, CARD_WIDTH * sx);
+                    const h = circle() ? 2.4 : CARD_HEIGHT * sy;
+                    ink.globalAlpha = state.missing && !person.missing.length ? 0.25 : 1;
+                    ink.fillStyle = person.colors[state.color];
+                    ink.fillRect(shift + (x - box.x0) * sx - w / 2, (y - box.y0) * sy - h / 2, w, h);
+                });
+                miniature = { key, image };
+            }
+
+            target.drawImage(miniature.image, 0, 0);
+            const w = Math.max(8, width / view.k * sx);
+            const h = Math.max(8, height / vertical() * sy);
+            target.strokeStyle = colors.ink;
+            target.lineWidth = 3;
+            target.strokeRect(shift + (view.x - box.x0) * sx - w / 2, (view.y - box.y0) * sy - h / 2, w, h);
+        }
+
+        function draw() {
+            pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+            pen.fillStyle = colors.ground;
+            pen.fillRect(0, 0, width, height);
+            (circle() ? drawCircle : drawTree)();
+            loadPictures();
+            drawMap();
+        }
+
+        function resize() {
+            width = canvas.parentElement.clientWidth;
+            height = canvas.parentElement.clientHeight;
+            ratio = Math.min(2, window.devicePixelRatio || 1);
+            canvas.width = width * ratio;
+            canvas.height = height * ratio;
+            map.width = 400;
+            map.height = 140;
+            miniature = null;
+            wake();
+        }
+
+        async function select(person, move) {
+            state.selected = person;
+            wake();
+
+            if (move) {
+                reach(person, move === true ? 0 : move);
+            }
+
+            panel.hidden = false;
+            panel.setAttribute('aria-busy', 'true');
+
+            if (person.private) {
+                const title = document.createElement('h2');
+                const note = document.createElement('p');
+                title.textContent = person.name;
+                note.textContent = text.private;
+                panel.replaceChildren(title, note);
+            } else {
+                try {
+                    const response = await fetch(settings.panel.replace('XREF', encodeURIComponent(person.id)), { credentials: 'same-origin' });
+
+                    if (!response.ok) {
+                        throw new Error(String(response.status));
+                    }
+
+                    const content = await response.text();
+
+                    // Another person may have been selected in the meantime.
+                    if (state.selected === person) {
+                        panel.innerHTML = content;
+                        panel.scrollTop = 0;
+                    }
+                } catch (error) {
+                    panel.textContent = text.error;
+                }
+            }
+
+            panel.removeAttribute('aria-busy');
+        }
+
+        function refreshLegend() {
+            const entries = state.color === 'branch' ? names.map((name, index) => [name, palette[index % palette.length]])
+                : state.color === 'origin' ? origins.map((name, index) => [name, palette[index]]) : [];
+
+            if (entries.length) {
+                entries.push([text.others, colors.neutral]);
+            }
+
+            legend.replaceChildren(...entries.map(([name, color]) => {
+                const item = document.createElement('span');
+                const mark = document.createElement('i');
+                mark.style.background = color;
+                item.append(mark, name);
+
+                return item;
+            }));
+        }
+
+        const position = (event) => {
+            const box = canvas.getBoundingClientRect();
+
+            return [event.clientX - box.left, event.clientY - box.top];
+        };
+
+        canvas.addEventListener('wheel', (event) => {
+            event.preventDefault();
+            const delta = Math.max(-240, Math.min(240, event.deltaY * (event.deltaMode === 1 ? 20 : 1)));
+            zoom(Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.0018)), ...position(event));
+        }, { passive: false });
+
+        canvas.addEventListener('pointerdown', (event) => {
+            canvas.setPointerCapture(event.pointerId);
+            pointers.set(event.pointerId, position(event));
+            moved = pointers.size > 1 ? 99 : 0;
+            Object.assign(view, { flight: null, anchor: null, target: view.k, vx: 0, vy: 0 });
+            last = performance.now();
+            canvas.style.cursor = 'grabbing';
+        });
+
+        canvas.addEventListener('pointermove', (event) => {
+            const now = position(event);
+
+            if (!pointers.has(event.pointerId)) {
+                canvas.style.cursor = personAt(...now) ? 'pointer' : 'grab';
+
+                return;
+            }
+
+            const previous = pointers.get(event.pointerId);
+
+            if (pointers.size === 2) {
+                const other = [...pointers].find(([id]) => id !== event.pointerId)[1];
+                const distance = (point) => Math.max(1, Math.hypot(point[0] - other[0], point[1] - other[1]));
+                const [wx, wy] = world((previous[0] + other[0]) / 2, (previous[1] + other[1]) / 2);
+                view.k = view.target = limit(view.k * distance(now) / distance(previous));
+                view.x = wx - ((now[0] + other[0]) / 2 - width / 2) / view.k;
+                view.y = wy - ((now[1] + other[1]) / 2 - height / 2) / vertical();
+            } else {
+                const time = performance.now();
+                const elapsed = Math.max(4, time - last);
+                const dx = now[0] - previous[0];
+                const dy = now[1] - previous[1];
+                last = time;
+                moved += Math.abs(dx) + Math.abs(dy);
+                view.x -= dx / view.k;
+                view.y -= dy / vertical();
+                view.vx = view.vx * 0.6 - dx / elapsed * 0.4;
+                view.vy = view.vy * 0.6 - dy / elapsed * 0.4;
+            }
+
+            pointers.set(event.pointerId, now);
+            wake();
+        });
+
+        const release = (event) => {
+            if (!pointers.delete(event.pointerId)) {
+                return;
+            }
+
+            canvas.style.cursor = 'grab';
+
+            if (event.type === 'pointerup' && moved < 6) {
+                const person = personAt(...position(event));
+                view.vx = view.vy = 0;
+
+                if (person) {
+                    select(person, view.k < (circle() ? 0.13 : 0.5) ? 0.85 : false);
+                }
+            }
+
+            if (calm.matches || performance.now() - last > 80) {
+                view.vx = view.vy = 0;
+            }
+
+            wake();
+        };
+        canvas.addEventListener('pointerup', release);
+        canvas.addEventListener('pointercancel', release);
+
+        canvas.addEventListener('keydown', (event) => {
+            const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+
+            if (step) {
+                event.preventDefault();
+                travel(view.x + step[0] * 140 / view.k, view.y + step[1] * 140 / vertical(), view.k, 160);
+            } else if (event.key === '+' || event.key === '=') {
+                zoom(1.4);
+            } else if (event.key === '-') {
+                zoom(1 / 1.4);
+            }
+        });
+
+        const jump = (event) => {
+            if (event.type === 'pointermove' && !event.buttons) {
+                return;
+            }
+
+            const place = map.getBoundingClientRect();
+            const box = bounds();
+            const wide = circle() ? (box.y1 - box.y0) * place.width / place.height : box.x1 - box.x0;
+            view.flight = view.anchor = null;
+            view.x = (box.x0 + box.x1) / 2 + ((event.clientX - place.left) / place.width - 0.5) * wide;
+            view.y = box.y0 + (event.clientY - place.top) / place.height * (box.y1 - box.y0);
+            wake();
+        };
+        map.addEventListener('pointerdown', jump);
+        map.addEventListener('pointermove', jump);
+
+        root.querySelectorAll('[data-zoom]').forEach((button) => button.addEventListener('click', () => ({
+            in: () => zoom(1.6), out: () => zoom(1 / 1.6), all: seeAll, back: () => reach(state.selected, 0.85),
+        })[button.dataset.zoom]()));
+
+        panel.addEventListener('click', (event) => {
+            if (event.target.closest('[data-center]')) {
+                reach(state.selected, 0.85);
+            }
+        });
+
+        layers.addEventListener('submit', (event) => event.preventDefault());
+        layers.addEventListener('change', () => {
+            const values = new FormData(layers);
+            const changed = values.get('view') !== state.view;
+            Object.assign(state, { view: values.get('view'), color: values.get('color'), photos: values.has('photos'), missing: values.has('missing') });
+            refreshLegend();
+
+            if (changed) {
+                view.flight = view.anchor = null;
+
+                if (circle()) {
+                    travel(0, 0, 0, 0);
+                } else {
+                    travel(state.selected.x, state.selected.y, 0.78, 0);
+                }
+            }
+
+            wake();
+        });
+
+        search.addEventListener('input', () => {
+            const words = plain(search.value).split(/\s+/).filter(Boolean);
+            const found = words.join('').length < 2 ? [] : people.filter((person) => words.every((word) => person.key.includes(word))).slice(0, 8);
+            results.hidden = words.join('').length < 2;
+            results.replaceChildren(...found.map((person) => {
+                const button = document.createElement('button');
+                const name = document.createElement('strong');
+                const life = document.createElement('span');
+                button.type = 'button';
+                name.textContent = person.name;
+                life.textContent = person.life || '';
+                button.append(name, life);
+                button.addEventListener('click', () => {
+                    results.hidden = true;
+                    search.value = '';
+                    select(person, 0.85);
+                });
+
+                return button;
+            }));
+
+            if (!found.length) {
+                results.textContent = text.none;
+            }
+        });
+        search.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                results.hidden = true;
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                results.querySelector('button')?.click();
+            }
+        });
+        document.addEventListener('click', (event) => {
+            if (!event.target.closest('.bonsai-search')) {
+                results.hidden = true;
+            }
+        });
+
+        status.textContent = `${people.length.toLocaleString(settings.language)} ${text.people}`;
+        refreshLegend();
+        resize();
+        new ResizeObserver(resize).observe(canvas.parentElement);
+        travel(state.selected.x, state.selected.y, 0.78, 0);
+        select(state.selected, false);
+        Promise.all([`700 25px ${fonts.display}`, `600 12px ${fonts.text}`].map((font) => document.fonts.load(font))).then(() => {
+            labels.clear();
+            wake();
+        });
+
+        // For the tests.
+        root.bonsai = { state, view, people, draw, select, fitting, personAt, travel, screen: (person) => { const [x, y] = spot(person); return [(x - view.x) * view.k + width / 2, (y - view.y) * vertical() + height / 2]; } };
+    }
+
+    fetch(settings.data, { credentials: 'same-origin' })
+        .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+        .then(start)
+        .catch((error) => {
+            status.textContent = text.error;
+            console.error(error);
+        });
+}());
