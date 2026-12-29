@@ -38,7 +38,7 @@ $events     = $page->events()->filter(static fn ($fact): bool => $fact->date()->
 <?php endif ?>
 
 <?php if ($stories->isNotEmpty()) : ?>
-    <div class="bonsai-story bonsai-excerpt"><?= $stories->first() ?></div>
+    <div class="bonsai-story bonsai-excerpt"><?= $stories->first()['html'] ?></div>
 <?php endif ?>
 
 <?php if ($photos->isNotEmpty()) : ?>

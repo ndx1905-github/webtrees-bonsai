@@ -11,6 +11,7 @@ use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\Http\ViewResponseTrait;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Module\ModuleMenuInterface;
+use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Services\PhpService;
 use Fisharebest\Webtrees\Validator;
 use Psr\Http\Message\ResponseInterface;
@@ -37,6 +38,9 @@ final class PhotosPage implements RequestHandlerInterface
 
         Auth::checkComponentAccess($this->module, ModuleMenuInterface::class, $tree, $user);
 
+        $xref   = Validator::queryParams($request)->isXref()->string('person', '');
+        $person = $xref === '' ? null : Auth::checkIndividualAccess(Registry::individualFactory()->make($xref, $tree));
+
         $library = new PhotoLibrary($tree);
         $php     = new PhpService();
 
@@ -48,6 +52,7 @@ final class PhotosPage implements RequestHandlerInterface
             'links'      => $library->links(),
             'max_size'   => min($php->postMaxSize(), $php->uploadMaxFilesize()),
             'module'     => $this->module,
+            'person'     => $person?->canEdit() ? $person : null,
             'photos'     => $library->photos(),
             'style'      => Style::fromPreference($user->getPreference(Style::USER_PREFERENCE)),
             'title'      => I18N::translate('Photos'),

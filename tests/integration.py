@@ -253,6 +253,37 @@ try:
     check("map: a wrong year is refused", act(manager, action="home", person="I1", place="Ghent, Belgium", start="x1 OCCU")[0] == 400)
     check("map: a member adds nothing", "ok" not in act(member, action="home", person="I1", place="Oslo, Norway")[1] and "Oslo" not in manager.person("I1")[1])
 
+    # Writing about a person.
+    write = lambda browser, xref="I1", **values: browser.post(f"/tree/demo/bonsai/person/{xref}", values)
+    facts = lambda browser, kind, xref="I1": [json.loads(html.unescape(found)) for found in re.findall(f'data-{kind}="([^"]*)"', browser.person(xref)[1])]
+    event = lambda browser, label, xref="I1": next((item for item in facts(browser, "event", xref) if item.get("label") == label), None)
+    check("write: a member cannot", "ok" not in write(member, action="note", note="No")[1] and "data-note" not in member.person("I1")[1])
+    check("write: a note", write(manager, action="note", note="First line\n\n<b>Third</b> line")[1].get("ok") is True and "First line" in member.person("I1")[1] and "<b>Third</b>" not in member.person("I1")[1])
+    note = next(item for item in facts(manager, "note") if item.get("text", "").startswith("First line"))
+    check("write: the note keeps its lines", note["text"] == "First line\n\n<b>Third</b> line")
+    check("write: change a note", write(manager, action="note", fact=note["fact"], note="Second version")[1].get("ok") is True and "Second version" in member.person("I1")[1] and "First line" not in member.person("I1")[1])
+    check("write: an old version is refused", write(manager, action="note", fact=note["fact"], note="Third version")[0] == 422)
+    check("write: no link in a note", write(manager, action="note", note="@I3@")[0] == 422)
+    check("write: an event", write(manager, action="event", tag="EVEN", title="Prize", value="Best garden", date="JUN 1934", place="Ghent, Belgium", note="One\nTwo")[1].get("ok") is True)
+    prize = event(manager, "Prize")
+    check("write: the event is complete", (prize["value"], prize["date"], prize["place"], prize["note"]) == ("Best garden", "JUN 1934", "Ghent, Belgium", "One\nTwo") and "Best garden" in member.person("I1")[1])
+    check("write: change an event", write(manager, action="event", fact=prize["fact"], record="I1", tag="EVEN", title="Prize", value="", date="1935", place="Ghent, Belgium", note="")[1].get("ok") is True and event(manager, "Prize")["date"] == "1935" and event(manager, "Prize")["note"] == "")
+    check("write: delete an event", write(manager, action="delete", fact=event(manager, "Prize")["fact"], record="I1")[1].get("ok") is True and event(manager, "Prize") is None)
+    check("write: a wrong date is refused", write(manager, action="event", tag="OCCU", value="Baker", date="soon")[0] == 422)
+    check("write: an empty event is refused", write(manager, action="event", tag="OCCU")[0] == 422 and write(manager, action="event", tag="EVEN", date="1935")[0] == 422)
+    check("write: an unknown kind is refused", write(manager, action="event", tag="FAMC", value="x")[0] == 422)
+    check("write: a marriage", write(manager, "I30", action="event", tag="DIV", record="F30", date="1915")[1].get("ok") is True and "divorced in 1915" in member.person("I30")[1])
+    check("write: not the family of somebody else", write(manager, "I1", action="event", tag="DIV", record="F30", date="1915")[0] in (403, 404))
+
+    # Moderation: what an editor writes waits for a moderator.
+    check("moderation: an editor writes", write(editor, action="note", note="Please approve me")[1].get("ok") is True)
+    check("moderation: the editor sees that it waits", "Please approve me" in editor.person("I1")[1] and "Waiting for approval" in editor.person("I1")[1])
+    check("moderation: a member sees nothing", "Please approve me" not in member.person("I1")[1])
+    check("moderation: the moderator is told", "Changes to approve" in manager.person("I1")[1] and "Changes to approve" not in editor.person("I1")[1])
+
+    approve = re.search(r'class="bonsai-moderate" href="([^"]+)"', manager.person("I1")[1])
+    check("moderation: the page of webtrees opens", "Please approve me" in manager.request(html.unescape(approve.group(1)))[1])
+
     # Duplicates: two versions of one photo, each with something that the other does not know.
     first = manager.post("/tree/demo/bonsai/photos", {}, ("version-a.jpg", other + b"2"))[1]["xref"]
     second = manager.post("/tree/demo/bonsai/photos", {}, ("version-b.jpg", other + b"3"))[1]["xref"]

@@ -2,13 +2,18 @@
 
 declare(strict_types=1);
 
+use Bonsai\Http\PersonAction;
 use Bonsai\Http\PersonPage;
 use Bonsai\Http\PhotoPage;
+use Bonsai\Http\PhotosPage;
+use Bonsai\Http\PlaceSuggestions;
 use Bonsai\BonsaiModule;
+use Bonsai\PersonEditor;
 use Bonsai\PersonPresenter;
 use Bonsai\Photo;
 use Bonsai\Reliability;
 use Bonsai\Style;
+use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Tree;
 
@@ -26,11 +31,31 @@ $stories    = $page->stories();
 $photos     = $page->photos();
 $events     = $page->events();
 $places     = $page->places();
+$can_edit   = $person->canEdit();
+$can_upload = $can_edit && Auth::canUploadMedia($tree, Auth::user());
+$pending    = '<span class="bonsai-badge bonsai-waiting">' . I18N::translate('Waiting for approval') . '</span>';
+$json       = static fn (array $data): string => e(json_encode($data, JSON_THROW_ON_ERROR));
+
+$settings = [
+    'action'    => route(PersonAction::class, ['tree' => $tree->name(), 'xref' => $person->xref()]),
+    'places'    => route(PlaceSuggestions::class, ['tree' => $tree->name()]),
+    'token'     => csrf_token(),
+    'withValue' => PersonEditor::WITH_VALUE,
+    'text'      => [
+        'date'        => I18N::translate('This date is not valid.'),
+        'deleteEvent' => I18N::translate('Delete this event?'),
+        'deleteNote'  => I18N::translate('Delete this note?'),
+        'error'       => I18N::translate('The change was not saved. Check your connection, then try again.'),
+        'newEvent'    => I18N::translate('Add an event'),
+        'newPlace'    => I18N::translate('New place'),
+        'usePlace'    => I18N::translate('Use “%s”', '{place}'),
+    ],
+];
 
 ?>
 <?= view($module->name() . '::header', ['current' => 'person', 'person' => $person, 'style' => $style, 'tree' => $tree, 'url' => PersonPage::url($person)]) ?>
 
-<main id="content" class="bonsai-person">
+<main id="content" class="bonsai-person" <?= $can_edit ? 'data-settings="' . $json($settings) . '"' : '' ?>>
     <div class="bonsai-side">
         <section class="bonsai-card bonsai-identity">
             <div class="bonsai-print">
@@ -73,14 +98,27 @@ $places     = $page->places();
         <section class="bonsai-card">
             <h2><?= I18N::translate('Story') ?></h2>
             <?php foreach ($stories as $story) : ?>
-                <div class="bonsai-story"><?= $story ?></div>
+                <div class="bonsai-story">
+                    <?= $story['html'] ?>
+                    <?php if ($story['pending'] || ($can_edit && $story['fact']->canEdit() && PersonEditor::isOwnNote($story['fact']))) : ?>
+                        <p class="bonsai-tools">
+                            <?= $story['pending'] ? $pending : '' ?>
+                            <?php if ($can_edit && $story['fact']->canEdit() && PersonEditor::isOwnNote($story['fact'])) : ?>
+                                <button type="button" class="bonsai-link" data-note="<?= $json(['fact' => $story['fact']->id(), 'text' => $story['text']]) ?>"><?= I18N::translate('Edit') ?></button>
+                            <?php endif ?>
+                        </p>
+                    <?php endif ?>
+                </div>
             <?php endforeach ?>
             <?php if ($stories->isEmpty()) : ?>
                 <p class="bonsai-muted"><?= I18N::translate('Nobody has told this story yet.') ?></p>
             <?php endif ?>
+            <?php if ($can_edit) : ?>
+                <p class="bonsai-tools"><button type="button" class="bonsai-button bonsai-button-light" data-note="{}"><?= I18N::translate('Write a note') ?></button></p>
+            <?php endif ?>
         </section>
 
-        <?php if ($photos->isNotEmpty()) : ?>
+        <?php if ($photos->isNotEmpty() || $can_upload) : ?>
             <section class="bonsai-card">
                 <h2><?= I18N::translate('Photos') ?></h2>
                 <div class="bonsai-photos">
@@ -93,10 +131,13 @@ $places     = $page->places();
                         </figure>
                     <?php endforeach ?>
                 </div>
+                <?php if ($can_upload) : ?>
+                    <p class="bonsai-tools"><a class="bonsai-button bonsai-button-light" href="<?= e(route(PhotosPage::class, ['tree' => $tree->name(), 'person' => $person->xref()])) ?>"><?= I18N::translate('Add photos') ?></a></p>
+                <?php endif ?>
             </section>
         <?php endif ?>
 
-        <?php if ($events->isNotEmpty()) : ?>
+        <?php if ($events->isNotEmpty() || $can_edit) : ?>
             <section class="bonsai-card">
                 <h2><?= I18N::translate('Life') ?></h2>
                 <ol class="bonsai-events">
@@ -116,14 +157,36 @@ $places     = $page->places();
                                 <?php if ($fact->place()->gedcomName() !== '') : ?>
                                     <br><?= $fact->place()->shortName() ?>
                                 <?php endif ?>
+                                <?php if (PersonEditor::note($fact) !== '') : ?>
+                                    <br><span class="bonsai-event-note"><?= nl2br(e(PersonEditor::note($fact)), false) ?></span>
+                                <?php endif ?>
                                 <?php foreach ($evidence['sources'] as $source) : ?>
                                     <br><a class="bonsai-muted" href="<?= e($source->url()) ?>"><?= $source->fullName() ?></a>
                                 <?php endforeach ?>
+                                <?= $fact->isPendingAddition() ? '<br>' . $pending : '' ?>
+                                <?php if ($can_edit && $fact->canEdit() && $fact->record()->canEdit()) : ?>
+                                    <br><button type="button" class="bonsai-link" data-event="<?= $json([
+                                        'fact'   => $fact->id(),
+                                        'record' => $fact->record()->xref(),
+                                        'tag'    => explode(':', $fact->tag())[1],
+                                        'label'  => strip_tags(html_entity_decode($fact->label())),
+                                        'titled' => PersonEditor::hasTitle($fact->tag()),
+                                        'valued' => PersonEditor::hasValue($fact->tag()),
+                                        'title'  => $fact->attribute('TYPE'),
+                                        'value'  => $fact->value(),
+                                        'date'   => $fact->attribute('DATE'),
+                                        'place'  => $fact->attribute('PLAC'),
+                                        'note'   => PersonEditor::note($fact),
+                                    ]) ?>"><?= I18N::translate('Edit') ?></button>
+                                <?php endif ?>
                             </div>
                             <span class="bonsai-badge bonsai-<?= e($evidence['reliability']->value) ?>"><?= $evidence['reliability']->label() ?></span>
                         </li>
                     <?php endforeach ?>
                 </ol>
+                <?php if ($can_edit) : ?>
+                    <p class="bonsai-tools"><button type="button" class="bonsai-button bonsai-button-light" data-event="{}"><?= I18N::translate('Add an event') ?></button></p>
+                <?php endif ?>
             </section>
         <?php endif ?>
 
@@ -144,3 +207,8 @@ $places     = $page->places();
         <p class="bonsai-classic"><a href="<?= e($person->url()) ?>"><?= I18N::translate('Open in the classic view') ?></a></p>
     </div>
 </main>
+<?php if ($can_edit) : ?>
+    <?= view($module->name() . '::person-forms', ['module' => $module, 'page' => $page]) ?>
+    <script src="<?= e($module->assetUrl('js/common.js')) ?>"></script>
+    <script src="<?= e($module->assetUrl('js/person.js')) ?>"></script>
+<?php endif ?>

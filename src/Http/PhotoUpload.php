@@ -57,12 +57,17 @@ final class PhotoUpload implements RequestHandlerInterface
         $user  = Validator::attributes($request)->user();
         $front = Validator::parsedBody($request)->string('front', '');
         $old   = Validator::parsedBody($request)->string('replaces', '');
+        $xref  = Validator::parsedBody($request)->string('person', '');
         $file  = $request->getUploadedFiles()['file'] ?? null;
 
         Auth::checkComponentAccess($this->module, ModuleMenuInterface::class, $tree, $user);
 
         if (!Auth::canUploadMedia($tree, $user)) {
             throw new HttpAccessDeniedException();
+        }
+
+        if ($xref !== '') {
+            Auth::checkIndividualAccess(Registry::individualFactory()->make($xref, $tree), true);
         }
 
         $error = $file instanceof UploadedFileInterface ? $file->getError() : -1;
@@ -101,11 +106,15 @@ final class PhotoUpload implements RequestHandlerInterface
             $same = $this->identical($tree, $contents);
 
             if ($same !== null) {
+                $xref !== '' && $editor->addPerson($same->media, $xref, null);
+
                 return response(['duplicate' => true, 'xref' => $same->media->xref(), 'url' => PhotoPage::url($same->media)]);
             }
 
             $media = $editor->add($tree, $name, $extension, $contents);
         }
+
+        $xref !== '' && $editor->addPerson($media, $xref, null);
 
         return response(['xref' => $media->xref(), 'url' => PhotoPage::url($media)]);
     }

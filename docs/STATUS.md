@@ -33,6 +33,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.6.1: when both partners married several times, the label of a marriage is below the partner of the selected person.
 - 0.6.2: a marriage no longer lasts until the death of somebody who married again: it ended before the next marriage.
 - 0.6.3: brothers and sisters who stood on the other side of the close relatives than their parents move below them.
+- 0.7.0: writing from the page of a person: biographical notes, events (also marriages and divorces), photos linked to the person. What an editor writes waits for a moderator, as set in webtrees; both see it. `PersonEditor` is the only class that writes about people.
 
 ## Good to know
 

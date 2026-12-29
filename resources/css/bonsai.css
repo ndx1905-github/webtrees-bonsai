@@ -143,6 +143,21 @@
 .bonsai-numbered li { position: relative; padding-left: 2rem; }
 .bonsai-numbered li::before { content: counter(union); position: absolute; top: .1rem; left: 0; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--select); color: var(--select-ink); font-size: .85rem; font-weight: 700; }
 
+/* Writing about a person */
+.bonsai-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: .75rem 0 0; }
+.bonsai-tools .bonsai-button { flex: none; }
+.bonsai-events .bonsai-link { font-size: .95rem; min-height: 32px; }
+.bonsai-waiting { border-style: dashed; }
+.bonsai-event-note { font-size: .98rem; }
+.bonsai-dialog { width: min(38rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 1.5rem; overflow-y: auto; border: 0; border-radius: var(--radius-card, 4px); background: var(--card); color: var(--ink); }
+.bonsai-dialog::backdrop { background: rgb(0 0 0 / .6); }
+.bonsai-dialog [hidden] { display: none; }
+.bonsai-dialog .bonsai-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0; }
+.bonsai-dialog [data-delete] { margin-inline-start: auto; }
+.bonsai-alert { margin: 0; font-weight: 700; }
+.bonsai-alert:empty { display: none; }
+.bonsai-for { margin: 1rem 0 0; }
+
 /* Map */
 .bonsai-atlas canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bonsai-atlas #bonsai-view { background: none; }

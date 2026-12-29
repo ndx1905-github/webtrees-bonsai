@@ -9,6 +9,7 @@ use Bonsai\Http\DuplicatesPage;
 use Bonsai\Http\MapAction;
 use Bonsai\Http\MapData;
 use Bonsai\Http\MapPage;
+use Bonsai\Http\PersonAction;
 use Bonsai\Http\PersonPage;
 use Bonsai\Http\PersonPanel;
 use Bonsai\Http\PhotoAction;
@@ -51,7 +52,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.6.3';
+    public const string VERSION = '0.7.0';
 
     public function boot(): void
     {
@@ -125,6 +126,10 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
 
         $routes
             ->post(PhotoUpload::class, '/tree/{tree}/bonsai/photos', new PhotoUpload($this))
+            ->extras($editors_only);
+
+        $routes
+            ->post(PersonAction::class, '/tree/{tree}/bonsai/person/{xref}', new PersonAction($this))
             ->extras($editors_only);
 
         $routes

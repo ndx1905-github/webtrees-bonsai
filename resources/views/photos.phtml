@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bonsai\BonsaiModule;
 use Bonsai\Http\DuplicatesPage;
+use Bonsai\Http\PersonPage;
 use Bonsai\Http\PhotoAction;
 use Bonsai\Http\PhotoPage;
 use Bonsai\Http\PhotosPage;
@@ -12,6 +13,7 @@ use Bonsai\Http\PlaceSuggestions;
 use Bonsai\Photo;
 use Bonsai\Style;
 use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Tree;
 use Illuminate\Support\Collection;
 
@@ -21,6 +23,7 @@ use Illuminate\Support\Collection;
  * @var array<string,array>   $links
  * @var int                   $max_size
  * @var BonsaiModule          $module
+ * @var Individual|null       $person
  * @var Collection<int,Photo> $photos
  * @var Style                 $style
  * @var Tree                  $tree
@@ -29,6 +32,7 @@ use Illuminate\Support\Collection;
 $settings = [
     'action'  => route(PhotoAction::class, ['tree' => $tree->name(), 'xref' => 'XREF']),
     'maxSize' => $max_size,
+    'person'  => $person?->xref() ?? '',
     'places'  => route(PlaceSuggestions::class, ['tree' => $tree->name()]),
     'token'   => csrf_token(),
     'upload'  => route(PhotoUpload::class, ['tree' => $tree->name()]),
@@ -98,6 +102,9 @@ foreach ($photos as $photo) {
         <?php endif ?>
     </div>
 
+    <?php if ($can_upload && $person !== null) : ?>
+        <p class="bonsai-card bonsai-for"><strong><?= I18N::translate('The photos that you add now will show %s.', '<a href="' . e(PersonPage::url($person)) . '">' . $person->fullName() . '</a>') ?></strong></p>
+    <?php endif ?>
     <?php if ($can_upload) : ?>
         <p class="bonsai-hint"><?= I18N::translate('You can also drop files anywhere on this page. A file named like a photo with “_back” or “_b” at the end becomes its back.') ?></p>
         <section id="bonsai-import" class="bonsai-card" hidden>

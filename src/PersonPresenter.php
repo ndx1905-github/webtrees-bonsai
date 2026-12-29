@@ -257,25 +257,31 @@ final class PersonPresenter
     }
 
     /**
-     * Notes attached to the person, as safe HTML.
+     * Notes attached to the person.
      *
-     * @return Collection<int,string>
+     * @return Collection<int,array{fact:Fact,text:string,html:string,pending:bool}>
      */
     public function stories(): Collection
     {
         return $this->person->facts(['NOTE'], false, null, true)
-            ->map(static function (Fact $fact): string {
+            ->map(function (Fact $fact): array {
                 $note = $fact->target();
 
                 if ($note instanceof Note) {
-                    return $note->canShow() ? $note->getNote() : '';
+                    $text = $note->canShow() ? $note->getNote() : '';
+                } else {
+                    // An unresolved link is not a story.
+                    $text = PersonEditor::isOwnNote($fact) ? $fact->value() : '';
                 }
 
-                // An unresolved link is not a story.
-                return preg_match('/^@.+@$/', $fact->value()) === 1 ? '' : $fact->value();
+                return [
+                    'fact'    => $fact,
+                    'text'    => $text,
+                    'html'    => Registry::markdownFactory()->autolink($text, $this->person->tree()),
+                    'pending' => $fact->isPendingAddition(),
+                ];
             })
-            ->filter(static fn (string $text): bool => trim($text) !== '')
-            ->map(fn (string $text): string => Registry::markdownFactory()->autolink($text, $this->person->tree()))
+            ->filter(static fn (array $story): bool => trim($story['text']) !== '')
             ->values();
     }
 

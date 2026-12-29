@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\BonsaiModule;
+use Bonsai\PersonEditor;
+use Bonsai\PersonPresenter;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Registry;
+
+/**
+ * Forms to write a note or an event.
+ *
+ * @var BonsaiModule    $module
+ * @var PersonPresenter $page
+ */
+
+$label = static fn (string $tag): string => Registry::elementFactory()->make($tag)->label();
+$known = $page->person->facts([], false, null, true)->map(static fn ($fact): string => explode(':', $fact->tag())[1])->all();
+
+$buttons = static fn (): string =>
+    '<p role="alert" class="bonsai-alert"></p><p class="bonsai-actions">' .
+    '<button type="submit" class="bonsai-button">' . I18N::translate('Save') . '</button>' .
+    '<button type="button" class="bonsai-button bonsai-button-light" data-close>' . I18N::translate('Cancel') . '</button>' .
+    '<button type="button" class="bonsai-button bonsai-button-light" data-delete hidden>' . I18N::translate('Delete') . '</button></p>';
+
+?>
+<dialog id="bonsai-note" class="bonsai-dialog" aria-labelledby="bonsai-note-title">
+    <form class="bonsai-form">
+        <h2 id="bonsai-note-title"><?= I18N::translate('Biographical note') ?></h2>
+        <label><span class="bonsai-hidden"><?= I18N::translate('Text') ?></span><textarea name="note" rows="12" required></textarea></label>
+        <?= $buttons() ?>
+    </form>
+</dialog>
+
+<dialog id="bonsai-event" class="bonsai-dialog" aria-labelledby="bonsai-event-title">
+    <form class="bonsai-form">
+        <h2 id="bonsai-event-title"></h2>
+        <label><?= I18N::translate('Event') ?>
+            <select name="kind">
+                <option value="EVEN <?= e($page->person->xref()) ?>"><?= I18N::translate('Other event…') ?></option>
+                <?php foreach (PersonEditor::PERSONAL as $tag) : ?>
+                    <?php if (!in_array($tag, PersonEditor::ONCE, true) || !in_array($tag, $known, true)) : ?>
+                        <option value="<?= $tag ?> <?= e($page->person->xref()) ?>"><?= $label('INDI:' . $tag) ?></option>
+                    <?php endif ?>
+                <?php endforeach ?>
+                <?php foreach ($page->unions() as ['union' => $union, 'partner' => $partner]) : ?>
+                    <?php if ($union->family->canEdit()) : ?>
+                        <?php foreach (PersonEditor::FAMILY as $tag) : ?>
+                            <?php if ($union->family->facts([$tag], false, null, true)->isEmpty()) : ?>
+                                <option value="<?= $tag ?> <?= e($union->family->xref()) ?>"><?= $label('FAM:' . $tag) ?> · <?= $partner === null ? '?' : strip_tags($partner->fullName()) ?></option>
+                            <?php endif ?>
+                        <?php endforeach ?>
+                    <?php endif ?>
+                <?php endforeach ?>
+            </select>
+        </label>
+        <label><?= I18N::translate('Name of the event') ?> <input type="text" name="title" autocomplete="off"></label>
+        <label><?= I18N::translate('Description') ?> <input type="text" name="value" autocomplete="off"></label>
+        <?= view($module->name() . '::date', ['value' => '']) ?>
+        <label hidden><?= I18N::translate('Date, as it is written in webtrees') ?> <input type="text" name="raw" autocomplete="off"></label>
+        <label><?= I18N::translate('Until (year)') ?> <input type="text" name="until" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <label><?= I18N::translate('Place') ?> <input type="text" name="place" list="bonsai-places" autocomplete="off"></label>
+        <datalist id="bonsai-places"></datalist>
+        <p class="bonsai-new-place" id="bonsai-new-place" role="status" hidden></p>
+        <label><?= I18N::translate('Note') ?> <textarea name="note" rows="4"></textarea></label>
+        <?= $buttons() ?>
+    </form>
+</dialog>

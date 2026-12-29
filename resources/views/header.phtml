@@ -7,6 +7,8 @@ use Bonsai\Http\PhotosPage;
 use Bonsai\Http\StyleAction;
 use Bonsai\Http\TreePage;
 use Bonsai\Style;
+use Fisharebest\Webtrees\Auth;
+use Fisharebest\Webtrees\Http\RequestHandlers\PendingChanges;
 use Fisharebest\Webtrees\Http\RequestHandlers\TreePage as ClassicTreePage;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Individual;
@@ -27,6 +29,9 @@ use Fisharebest\Webtrees\Tree;
         <a href="<?= e(route(TreePage::class, ['tree' => $tree->name()] + ($person === null ? [] : ['person' => $person->xref()]))) ?>" <?= $current === 'tree' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Tree') ?></a>
         <a href="<?= e(route(PhotosPage::class, ['tree' => $tree->name()])) ?>" <?= $current === 'photos' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Photos') ?></a>
         <a href="<?= e(route(MapPage::class, ['tree' => $tree->name()] + ($person === null ? [] : ['person' => $person->xref()]))) ?>" <?= $current === 'map' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Places') ?></a>
+        <?php if ($tree->hasPendingEdit() && Auth::isModerator($tree)) : ?>
+            <a class="bonsai-moderate" href="<?= e(route(PendingChanges::class, ['tree' => $tree->name(), 'url' => $url])) ?>"><?= I18N::translate('Changes to approve') ?></a>
+        <?php endif ?>
     </nav>
     <form class="bonsai-style" method="post" action="<?= e(route(StyleAction::class, ['tree' => $tree->name()])) ?>">
         <?= csrf_field() ?>

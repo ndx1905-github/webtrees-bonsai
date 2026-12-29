@@ -266,7 +266,7 @@
                 return;
             }
 
-            const answer = await upload(photo.file, line, decision === 'replace' ? { replaces: twin.xref } : {});
+            const answer = await upload(photo.file, line, { ...(decision === 'replace' ? { replaces: twin.xref } : {}), ...(settings.person ? { person: settings.person } : {}) });
 
             if (answer.duplicate) {
                 line.status.textContent = text.same;
