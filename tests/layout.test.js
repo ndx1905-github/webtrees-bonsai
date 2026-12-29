@@ -132,6 +132,20 @@ test('the children of a partner stand below them', () => {
     [3, 5, 6, 7].forEach((id) => assert.ok(positions[id].near));
 });
 
+test('the family of the partner stands on one side, below their parents', () => {
+    // 0 is the chosen person and 1 the partner, whose brothers and sisters are 14, 16 and 17 and parents 12 and 13.
+    const people = [1974, 1985, 1982, 1982, 1948, 1946, 1949, 1945, 1945, 1950, 1934, 1935, 1963, 1958, 1987, 0, 1989, 1992, 1922, 1923, 1909, 1914].map((birth) => ({ birth }));
+    const families = [
+        { partners: [0, 1], children: [] }, { partners: [2, 3], children: [] }, { partners: [4, 5], children: [0, 2] }, { partners: [12, 13], children: [1, 14, 16, 17] },
+        { partners: [14, 15], children: [] }, { partners: [18, 19], children: [6, 9, 4] }, { partners: [20, 21], children: [5, 10] }, { partners: [6, 7], children: [] },
+        { partners: [8, 9], children: [] }, { partners: [10, 11], children: [] },
+    ];
+    const { positions } = layout(people, families, 0);
+    const side = (id, other) => Math.sign(positions[id].x - positions[other].x);
+    [14, 16, 17].forEach((id) => assert.strictEqual(side(id, 0), side(12, 4)));
+    assert.ok(positions[0].x < positions[1].x && positions[1].x < positions[2].x);
+});
+
 test('unusual data', () => {
     checkTree([{ birth: 0 }], []);
     checkTree([{}, {}, {}], [{ partners: [], children: [0, 1] }]);

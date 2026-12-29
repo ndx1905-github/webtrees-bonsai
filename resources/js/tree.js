@@ -524,6 +524,21 @@
             }
         }
 
+        function years(visible) {
+            const near = visible.filter((person) => person.near);
+            const births = (near.length ? near : visible).map((person) => person.birth).sort((a, b) => a - b);
+
+            if (!births.length) {
+                return '';
+            }
+
+            const first = births[0];
+            const final = births[births.length - 1];
+
+            // A long period is only worth its middle.
+            return first === final ? String(first) : final - first <= 45 ? `${first}–${final}` : `± ${births[births.length >> 1]}`;
+        }
+
         function drawTree() {
             const ky = vertical();
             const k = view.k;
@@ -558,11 +573,15 @@
                 }
             };
 
+            // A distant line that only passes by, without anybody on the screen, says nothing.
+            const touches = (link) => [link.center, ...link.partners.map((id) => people[id].x), ...link.children.map((id) => people[id].x)]
+                .some((x) => x > left - HALF_WIDTH && x < right + HALF_WIDTH);
+
             // The lines of the close relatives stand out.
             [false, true].forEach((near) => {
                 project();
                 pen.beginPath();
-                links.forEach((link) => link.near === near && trace(link));
+                links.forEach((link) => link.near === near && (near || touches(link)) && trace(link));
                 pen.setTransform(ratio, 0, 0, ratio, 0, 0);
                 pen.strokeStyle = colors.line;
                 pen.lineWidth = Math.max((near ? 2.6 : 2) * k, 0.6);
@@ -614,11 +633,11 @@
                 }
             });
 
-            // Approximate year of each generation.
+            // Years of birth of each generation: those of the people on the screen, close relatives first.
             pen.setTransform(ratio, 0, 0, ratio, 0, 0);
             pen.globalAlpha = 0.86;
             pen.fillStyle = colors.ground;
-            pen.fillRect(0, 0, 56, height);
+            pen.fillRect(0, 0, 72, height);
             pen.globalAlpha = 1;
             pen.fillStyle = colors['page-ink'];
             pen.font = `600 12px ${fonts.text}`;
@@ -626,8 +645,8 @@
             rows.forEach((row) => {
                 const y = (row.y - view.y) * ky + height / 2;
 
-                if (row.year && y > 12 && y < height - 12) {
-                    pen.fillText(`± ${row.year}`, 9, y + 4);
+                if (y > 12 && y < height - 12) {
+                    pen.fillText(years(row.people.filter((person) => person.birth && person.x > left && person.x < right)), 6, y + 4);
                 }
             });
         }

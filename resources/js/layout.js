@@ -339,9 +339,10 @@
 
     /**
      * Brothers and sisters from the oldest to the youngest, one marriage of the parents after the other, each with
-     * their partner on the right. The family of a partner moves to the nearest end.
+     * their partner on the right. The family of a partner moves to the nearest end, or to the given side for the
+     * first person of the group.
      */
-    function sortChildren(people, families, row, parents) {
+    function sortChildren(people, families, row, parents, start, side) {
         const children = [...new Set(parents.flatMap((f) => {
             const known = families[f].children.filter((id) => people[id].birth).sort((a, b) => people[a].birth - people[b].birth || a - b);
             families[f].children.forEach((id, index, all) => known.includes(id) || known.splice(index ? known.indexOf(all[index - 1]) + 1 : 0, 0, id));
@@ -369,11 +370,11 @@
                 const order = blocksOf(block.chain);
                 const here = order.indexOf(block);
                 const first = order.findIndex((member) => member !== block && other.blocks.includes(member));
-                const side = (first < here ? order.slice(0, here) : order.slice(here + 1)).filter((member) => !sorted.includes(member));
-                const near = side.filter((member) => other.blocks.includes(member));
-                const far = side.filter((member) => !other.blocks.includes(member));
-                const before = index < sorted.length / 2;
-                (before ? left : right).push(...((first < here) === before ? side : before ? [...far.reverse(), ...near] : [...near, ...far.reverse()]));
+                const kin = (first < here ? order.slice(0, here) : order.slice(here + 1)).filter((member) => !sorted.includes(member));
+                const near = kin.filter((member) => other.blocks.includes(member));
+                const far = kin.filter((member) => !other.blocks.includes(member));
+                const before = block === start.block ? side === 'left' : index < sorted.length / 2;
+                (before ? left : right).push(...((first < here) === before ? kin : before ? [...far.reverse(), ...near] : [...near, ...far.reverse()]));
             }
         });
         const moved = new Set([...sorted, ...left, ...right]);
@@ -401,7 +402,7 @@
     }
 
     /** Joins the chains of these children into one, whose order is fixed. The other rows adapt to it. */
-    function lockChildren(people, families, parents, level) {
+    function lockChildren(people, families, parents, level, start, side) {
         const blocks = [...new Set(parents.flatMap((f) => families[f].children).map((id) => people[id].block))].filter((block) => block.row === level);
 
         if (blocks.length < 2) {
@@ -409,7 +410,7 @@
         }
 
         const chains = [...new Set(blocks.map((block) => block.chain))];
-        const list = sortChildren(people, families, chains.flatMap((chain) => blocksOf(chain)), parents);
+        const list = sortChildren(people, families, chains.flatMap((chain) => blocksOf(chain)), parents, start, side);
         const chain = { row: level, parts: [list], turned: false, locked: true, width: list.reduce((sum, block) => sum + block.width, 0) };
         list.forEach((block) => {
             block.chain = chain;
@@ -419,7 +420,40 @@
         });
     }
 
+    /** Tries the family of the partner of the first person on both sides, and keeps the shortest lines. */
     function layoutGroup(people, families, group) {
+        const start = people[group[0]];
+        const partners = start.parentsOf.flatMap((f) => families[f].partners).filter((id) => id !== group[0]);
+        const choice = group.length < 4000 && partners.some((id) => people[id].childOf.some((f) => families[f].children.length > 1));
+        let best = null;
+
+        (choice ? ['left', 'right'] : ['left']).forEach((side) => {
+            group.forEach((id) => {
+                people[id].block = undefined;
+            });
+            const result = arrange(people, families, group, side);
+            const center = (family) => mean((family.partners.length ? family.partners : family.children).map((id) => people[id].x));
+            // The lines of the close relatives matter more.
+            const cost = [...new Set(group.flatMap((id) => people[id].childOf))].reduce((sum, f) => {
+                const x = center(families[f]);
+                const weight = families[f].partners.some((id) => people[id].tier < 3) ? 5 : 1;
+
+                return sum + weight * families[f].children.reduce((total, id) => total + Math.abs(people[id].x - x), 0);
+            }, 0);
+
+            if (!best || cost < best.cost) {
+                best = { cost, result, places: group.map((id) => [people[id].x, people[id].level, people[id].tier]) };
+            }
+        });
+        group.forEach((id, index) => {
+            [people[id].x, people[id].level, people[id].tier] = best.places[index];
+            people[id].near = people[id].tier < 3 && group === people.first;
+        });
+
+        return best.result;
+    }
+
+    function arrange(people, families, group, side) {
         const direct = directLine(people, families, group[0]);
         const blocks = makeBlocks(people, families, group, direct);
 
@@ -432,9 +466,9 @@
         // The chosen person among their brothers and sisters, then their children.
         const start = people[group[0]];
         const above = start.childOf.length && families[start.childOf[0]].partners.length ? people[families[start.childOf[0]].partners[0]].block : null;
-        lockChildren(people, families, above ? fromLeft(people, families, above) : start.childOf, start.row);
+        lockChildren(people, families, above ? fromLeft(people, families, above) : start.childOf, start.row, start, side);
         turnMarriages(people, families, start.block);
-        lockChildren(people, families, fromLeft(people, families, start.block), start.row + 1);
+        lockChildren(people, families, fromLeft(people, families, start.block), start.row + 1, start, side);
         const top = Math.min(...blocks.map((block) => block.row));
         const rows = [];
 
@@ -603,6 +637,48 @@
         best.members.forEach((members, block) => {
             block.members = members;
         });
+        // From the row of the first person outwards, neighbors change places when their lines cross less.
+        const own = people[group[0]].block.level;
+        const uncross = (level, towards) => {
+            const place = new Map(rows[towards].flatMap((chain) => blocksOf(chain)).map((block, index) => [block, index]));
+            const ends = new Map(rows[level].map((chain) => [chain, blocksOf(chain).flatMap((block) => block.members.flatMap((id) => (towards > level
+                ? people[id].parentsOf.filter((f) => families[f].partners.find((other) => people[other].block === block) === id).flatMap((f) => families[f].children)
+                : people[id].childOf.flatMap((f) => families[f].partners.slice(0, 1))))).map((id) => place.get(people[id].block)).filter((index) => index !== undefined).sort((a, b) => a - b)]));
+            const crossings = (left, right) => {
+                let count = 0;
+                let index = 0;
+                ends.get(left).forEach((end) => {
+                    while (index < ends.get(right).length && ends.get(right)[index] < end) {
+                        index++;
+                    }
+
+                    count += index;
+                });
+
+                return count;
+            };
+            const row = rows[level];
+
+            for (let pass = 0, changed = true; changed && pass < 30; pass++) {
+                changed = false;
+
+                for (let i = 1; i < row.length; i++) {
+                    if (crossings(row[i], row[i - 1]) < crossings(row[i - 1], row[i])) {
+                        [row[i - 1], row[i]] = [row[i], row[i - 1]];
+                        changed = true;
+                    }
+                }
+            }
+        };
+
+        for (let level = own - 1; level >= 0; level--) {
+            uncross(level, level + 1);
+        }
+
+        for (let level = own + 1; level < rows.length; level++) {
+            uncross(level, level - 1);
+        }
+
         pack();
         rows.forEach((row, level) => {
             rows[level] = row.flatMap((chain) => blocksOf(chain));
@@ -662,7 +738,7 @@
         group.forEach((id) => {
             people[id].x = personX(id) - left;
             people[id].level = people[id].block.level;
-            people[id].near = people[id].block.tier < 3 && group === people.first;
+            people[id].tier = people[id].block.tier;
         });
 
         return { group, width: right - left, height: rows.length };
