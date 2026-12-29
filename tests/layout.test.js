@@ -196,6 +196,16 @@ test('order of the unions without dates', () => {
     assert.deepStrictEqual([0, 1, 2, 3].sort((a, b) => positions[a].x - positions[b].x), [1, 0, 2, 3]);
 });
 
+test('a child from another union, whose other parent is unknown', () => {
+    // 0 and 1 are a couple without children. 2 is the daughter of 1 alone, 3 is the only child of 4 alone.
+    const { positions, links } = checkTree(Array.from({ length: 5 }, () => ({})), [{ partners: [0, 1], children: [] }, { partners: [1], children: [2] }, { partners: [4], children: [3] }]);
+    const line = links.find((link) => link.children.includes(2));
+    const outside = Math.sign(positions[1].x - positions[0].x);
+    assert.ok(line.aside && (line.center - positions[1].x) * outside > 40, 'away from the partner');
+    assert.ok(Math.abs(positions[2].x - line.center) < 1, 'straight above the child');
+    assert.ok(!links.find((link) => link.children.includes(3)).aside);
+});
+
 test('a child with two families', () => {
     const { placeChildren } = require('../resources/js/names.js').BonsaiNames;
     // 5 and 6 are the children of 4, and are fostered by 0 and 1. 7 was adopted and has no other family.

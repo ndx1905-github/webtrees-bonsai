@@ -28,6 +28,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.5.1: adopted and fostered children, from the "relationship to parents" of webtrees. A child keeps one place in the tree, with the parents by birth; a dashed line with a label joins the other family. The page of a person separates foster families, adoptive parents and the children of the partner.
 - 0.5.2: one order for the unions everywhere (`orderUnions`): dates, then the order of the families in webtrees. The label of a marriage is below the partner that it is about.
 - 0.5.3: two rings on the unions: linked (marriage), crossed out (divorce), apart (no wedding known).
+- 0.5.4: the children that somebody had with an unknown person, beside other unions, have their own line from the side of the card, marked "?".
 
 ## Good to know
 

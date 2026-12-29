@@ -23,6 +23,28 @@
     const CELL = 470;
     const SLOT = 150;
 
+    /**
+     * Children of one known parent who also had other unions: their line leaves from the side of the card, away from
+     * the partner, so that they are not taken for the children of the couple. Returns the distance from the middle.
+     */
+    function aside(people, families, family) {
+        if (family.partners.length !== 1 || !family.children.length) {
+            return 0;
+        }
+
+        const parent = people[family.partners[0]];
+        const { members } = parent.block;
+        const alone = parent.parentsOf.filter((f) => families[f].partners.length === 1);
+
+        if (alone.length === parent.parentsOf.length) {
+            return 0;
+        }
+
+        const rank = alone.findIndex((f) => families[f].children[0] === family.children[0]);
+
+        return (members.indexOf(family.partners[0]) === 0 && members.length > 1 ? -1 : 1) * (CARD_WIDTH / 2 - 6 - Math.max(0, rank) * 12);
+    }
+
     /** Whoever is separated from their partner by somebody else, or null when the partners stand side by side. */
     function apart(people, family) {
         const [a, b] = family.partners;
@@ -537,7 +559,7 @@
                 return personX(people[a].parentsOf.length > people[b].parentsOf.length ? b : a);
             }
 
-            return meanX(family);
+            return meanX(family) + aside(people, families, family);
         };
         const meanX = (family) => mean((family.partners.length ? family.partners : family.children).map(personX));
         const groupFamilies = [...new Set(group.flatMap((id) => people[id].parentsOf.concat(people[id].childOf)))].map((f) => families[f]);
@@ -597,7 +619,10 @@
                         const children = tier === 3 ? family.children : family.children.filter((child) => people[child].block.tier <= tier);
 
                         if (children.length) {
-                            wishes.push(mean(children.map(personX)) - mean(family.partners.filter((p) => people[p].block === block).map(offset)));
+                            // Where the line of this family leaves from, if everybody is here.
+                            const inside = family.partners.filter((p) => people[p].block === block);
+                            const from = inside.length === family.partners.length ? familyX(family) - block.x : mean(inside.map(offset));
+                            wishes.push(mean(children.map(personX)) - from);
                         }
                     });
                 }
@@ -869,13 +894,17 @@
         const lines = families.filter((family) => family.children.length || family.partners.length > 1 || (family.others || []).length).map((family) => {
             const anchor = family.partners.length ? family.partners : family.children;
             const far = apart(people, family);
-            const center = far === null ? mean(anchor.map((id) => people[id].x)) : people[far].x;
+            const shift = aside(people, families, family);
+            const exact = far === null ? mean(anchor.map((id) => people[id].x)) + shift : people[far].x;
+            // No tiny step in the line of an only child.
+            const straight = family.partners.length && family.children.length === 1 && Math.abs(people[family.children[0]].x - exact) < 20;
+            const center = straight ? people[family.children[0]].x : exact;
             const level = family.partners.length ? Math.max(...family.partners.map((id) => people[id].level)) : Math.max(0, people[family.children[0]].level - 1);
             const xs = family.children.map((id) => people[id].x).concat(center);
 
             const near = family.partners.some((id) => people[id].near) && (!family.children.length || family.children.some((id) => people[id].near));
 
-            return { ...family, near, far, center, level, from: Math.min(...xs), to: Math.max(...xs), lane: 0 };
+            return { ...family, near, far, aside: shift !== 0, center, level, from: Math.min(...xs), to: Math.max(...xs), lane: 0 };
         });
         // The close relatives come first: their lines are the nearest to the cards.
         lines.slice().sort((a, b) => b.near - a.near || a.from - b.from).forEach((line) => {

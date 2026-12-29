@@ -556,6 +556,12 @@
 
         /** Order, years and end of a marriage, below the couple. */
         function union(link) {
+            if (link.aside) {
+                pill(link.center, link.y + HALF_HEIGHT + 3, text.unknownParent, true, 'together');
+
+                return;
+            }
+
             if (link.partners.length !== 2 || link.y - HALF_HEIGHT > view.y + height / vertical() || people[link.partners[0]].level !== people[link.partners[1]].level) {
                 return;
             }
