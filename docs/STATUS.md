@@ -15,6 +15,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.2.1, after first use: no legend on the tree (the panel says what the color of the selected person means), discreet symbol for the sex, no dates line when none is known.
 - 0.2.2: brothers and sisters always stand together, with their partners. Colors "by branch" are now "by grandparent", with the full name of the grandparent.
 - Photos (0.3.0), the first part that writes to webtrees: import of many files with duplicates and backs recognised, library with filters, date and place for several photos at once, frames and names on the faces, date, place, event, back with its text. Portraits are centered on the framed face. Tried in a browser with invented images; `tests/integration.py` covers the rights, the pending changes and the files.
+- 0.3.1: choosing somebody in the tree gathers their close relatives around them, with an animation. The lines of the others are dimmed, and the back button of the browser returns to the previous person. Colors follow the chosen person. The circle keeps its places.
 
 ## Good to know
 

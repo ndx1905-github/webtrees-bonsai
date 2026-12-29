@@ -59,11 +59,12 @@ test('a simple family', () => {
 });
 
 test('brothers and sisters stand together, with their partners', () => {
+    // The close relatives of the first person may stand between the others.
     const between = (result, children, allowed) => {
         const row = result.rows[result.positions[children[0]].level].members;
         const places = children.map((id) => row.indexOf(id));
 
-        return row.slice(Math.min(...places), Math.max(...places) + 1).every((id) => allowed.has(id));
+        return row.slice(Math.min(...places), Math.max(...places) + 1).every((id) => allowed.has(id) || result.positions[id].near);
     };
 
     // Two sets of three siblings, joined by a couple: 5 and 6 marry.
@@ -78,6 +79,21 @@ test('brothers and sisters stand together, with their partners', () => {
     families.filter((family) => family.children.length > 1).forEach((family) => {
         const partners = families.filter((other) => other.partners.some((id) => family.children.includes(id))).flatMap((other) => other.partners);
         assert.ok(between(result, family.children, new Set([...family.children, ...partners])));
+    });
+});
+
+test('the close relatives of the chosen person are gathered', () => {
+    const { people, families } = randomTree(2000, 0.9);
+
+    [0, 40, 700, 1500].forEach((focus) => {
+        const { positions, rows } = layout(people, families, focus);
+        const parents = families.filter((family) => family.children.includes(focus)).flatMap((family) => family.partners);
+        const children = families.filter((family) => family.partners.includes(focus)).flatMap((family) => family.children);
+        [focus, ...parents, ...children].forEach((id) => assert.ok(positions[id].near));
+        rows.forEach(({ members }) => {
+            const near = members.map((id, index) => (positions[id].near ? index : -1)).filter((index) => index >= 0);
+            assert.ok(!near.length || near[near.length - 1] - near[0] === near.length - 1, 'nobody else stands between them');
+        });
     });
 });
 

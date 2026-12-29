@@ -3,7 +3,8 @@
  * marriages between relatives, unconnected branches.
  *
  * One row per generation. Partners stand side by side, and so do brothers and sisters. Within a row, families
- * are ordered to stay close to their parents and children. No dependency on the page: this file can run in Node for the tests.
+ * are ordered to stay close to their parents and children. The close relatives of one person, the focus, are
+ * gathered around them, and the rest of the family is arranged around that core. No dependency on the page: this file can run in Node for the tests.
  */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
@@ -183,11 +184,8 @@
                 }
             });
 
-        const age = (block, set) => {
-            const child = block.members.find((id) => people[id].childOf.some((f) => families[f].children.includes(id) && set.blocks.includes(people[id].block)));
-
-            return people[child].birth || 0;
-        };
+        const childIn = (block) => block.members.find((id) => people[id].childOf.length);
+        const age = (block) => people[childIn(block)].birth;
         const chains = [];
         const done = new Set();
         const all = [...new Set(blocks.flatMap((block) => block.sets))];
@@ -204,8 +202,9 @@
             for (let set = first; set;) {
                 done.add(set);
                 const next = set.joints.find((block) => block !== joint);
-                const known = set.blocks.filter((block) => !set.joints.includes(block));
-                const free = known.filter((block) => age(block, set)).sort((a, b) => age(a, set) - age(b, set));
+                // Always from the same order, whoever is the first person of the group.
+                const known = set.blocks.filter((block) => !set.joints.includes(block)).sort((a, b) => childIn(a) - childIn(b));
+                const free = known.filter(age).sort((a, b) => age(a) - age(b));
                 // Unknown dates stay next to the person that comes before them in the family.
                 known.forEach((block, index) => free.includes(block) || free.splice(index ? free.indexOf(known[index - 1]) + 1 : 0, 0, block));
                 parts.push(free);
@@ -231,6 +230,21 @@
 
     /** The blocks of a chain, from left to right. Turning a chain does not change the order of the ages. */
     const blocksOf = (chain, turned = chain.turned) => (turned ? chain.parts.slice().reverse() : chain.parts).flat();
+
+    /** Parents, grandparents, uncles and aunts, siblings, nephews, partners and their parents, children, grandchildren. */
+    function closeRelatives(people, families, start) {
+        const parents = (id) => people[id].childOf.flatMap((f) => families[f].partners);
+        const children = (id) => people[id].parentsOf.flatMap((f) => families[f].children);
+        const partners = people[start].parentsOf.flatMap((f) => families[f].partners);
+        const siblings = (id) => people[id].childOf.flatMap((f) => families[f].children).concat(parents(id).flatMap(children));
+        const brothers = siblings(start);
+
+        return new Set([
+            start, ...partners, ...partners.flatMap(parents),
+            ...parents(start), ...parents(start).flatMap(parents), ...parents(start).flatMap(siblings),
+            ...brothers, ...brothers.flatMap(children), ...children(start), ...children(start).flatMap(children),
+        ]);
+    }
 
     function layoutGroup(people, families, group) {
         const blocks = makeBlocks(people, families, group);
@@ -304,20 +318,21 @@
         });
 
         /** Where the relatives of a block would like it to be. */
-        const wish = (block, up, down) => {
+        const wish = (block, up, down, near) => {
             const wishes = [];
 
             block.members.forEach((id) => {
                 if (up) {
-                    people[id].childOf.forEach((f) => families[f].partners.length && wishes.push(familyX(families[f]) - offset(id)));
+                    people[id].childOf.forEach((f) => families[f].partners.length && (!near || families[f].partners.every((p) => people[p].block.near)) && wishes.push(familyX(families[f]) - offset(id)));
                 }
 
                 if (down) {
                     people[id].parentsOf.forEach((f) => {
                         const family = families[f];
+                        const children = near ? family.children.filter((child) => people[child].block.near) : family.children;
 
-                        if (family.children.length) {
-                            wishes.push(mean(family.children.map(personX)) - mean(family.partners.filter((p) => people[p].block === block).map(offset)));
+                        if (children.length) {
+                            wishes.push(mean(children.map(personX)) - mean(family.partners.filter((p) => people[p].block === block).map(offset)));
                         }
                     });
                 }
@@ -422,34 +437,57 @@
             rows[level] = row.flatMap((chain) => blocksOf(chain));
         });
 
-        for (let sweep = 0; sweep < 60; sweep++) {
-            const mode = sweep % 3;
-            const levels = [...rows.keys()];
-            (mode === 1 ? levels.reverse() : levels).forEach((level) => {
-                const row = rows[level];
-                let before = 0;
-                const starts = row.map((block) => {
-                    const start = before;
-                    before += block.width;
+        // The close relatives of the first person come first: together in the middle of their row, and placed
+        // without looking at the others. Everybody else then takes the room that is left on each side.
+        const close = closeRelatives(people, families, group[0]);
+        blocks.forEach((block) => {
+            block.near = block.members.some((id) => close.has(id));
+        });
+        const zones = rows.map((row) => {
+            const near = row.filter((block) => block.near);
+            const middle = near.length ? row.indexOf(near[near.length >> 1]) : row.length;
+            const others = (wanted) => row.filter((block, index) => !block.near && (index < middle) === wanted);
 
-                    return start;
-                });
-                const wanted = row.map((block, index) => {
-                    const x = wish(block, mode !== 1, mode !== 0);
+            return { near, before: others(true), after: others(false) };
+        });
 
-                    return (x === null ? block.x : x) - starts[index];
-                });
-                isotonic(wanted).forEach((x, index) => {
-                    row[index].x = x + starts[index];
-                });
+        const settle = (row, low, high, mode, near) => {
+            let total = 0;
+            const starts = row.map((block) => {
+                const start = total;
+                total += block.width;
+
+                return start;
             });
-        }
+            const wanted = row.map((block, index) => {
+                const x = wish(block, mode !== 1, mode !== 0, near);
+
+                return (x === null ? block.x : x) - starts[index];
+            });
+            isotonic(wanted).forEach((x, index) => {
+                row[index].x = Math.max(low, Math.min(high - total, x)) + starts[index];
+            });
+        };
+        const sweeps = (count, place) => {
+            for (let sweep = 0; sweep < count; sweep++) {
+                const levels = [...zones.keys()];
+                (sweep % 3 === 1 ? levels.reverse() : levels).forEach((level) => place(zones[level], sweep % 3));
+            }
+        };
+
+        sweeps(60, ({ near }, mode) => settle(near, -Infinity, Infinity, mode, true));
+        sweeps(60, ({ near, before, after }, mode) => {
+            const last = near[near.length - 1];
+            settle(before, -Infinity, near.length ? near[0].x - PITCH / 2 : Infinity, mode, false);
+            settle(after, near.length ? last.x + last.width + PITCH / 2 : -Infinity, Infinity, mode, false);
+        });
 
         const left = Math.min(...blocks.map((block) => block.x));
         const right = Math.max(...blocks.map((block) => block.x + block.width));
         group.forEach((id) => {
             people[id].x = personX(id) - left;
             people[id].level = people[id].block.level;
+            people[id].near = people[id].block.near && group === people.first;
         });
 
         return { group, width: right - left, height: rows.length };
@@ -473,7 +511,9 @@
             family.children.forEach((id) => people[id].childOf.push(f));
         });
 
-        const groups = generations(people, families, focus).map((group) => layoutGroup(people, families, group));
+        const related = generations(people, families, focus);
+        people.first = related[0];
+        const groups = related.map((group) => layoutGroup(people, families, group));
 
         // Unconnected groups stand side by side, on the row that matches their years of birth.
         const yearOf = [];
@@ -510,25 +550,33 @@
         // Horizontal lines of different families never share the same height.
         const count = Math.max(...people.map((person) => person.level)) + 1;
         const lanes = Array.from({ length: count }, () => []);
+        const reserved = [];
         const lines = families.filter((family) => family.children.length || family.partners.length > 1).map((family) => {
             const anchor = family.partners.length ? family.partners : family.children;
             const center = mean(anchor.map((id) => people[id].x));
             const level = family.partners.length ? Math.max(...family.partners.map((id) => people[id].level)) : Math.max(0, people[family.children[0]].level - 1);
             const xs = family.children.map((id) => people[id].x).concat(center);
 
-            return { ...family, center, level, from: Math.min(...xs), to: Math.max(...xs), lane: 0 };
+            const near = family.partners.some((id) => people[id].near) && (!family.children.length || family.children.some((id) => people[id].near));
+
+            return { ...family, near, center, level, from: Math.min(...xs), to: Math.max(...xs), lane: 0 };
         });
-        lines.slice().sort((a, b) => a.from - b.from).forEach((line) => {
+        // The close relatives come first: their lines are the nearest to the cards.
+        lines.slice().sort((a, b) => b.near - a.near || a.from - b.from).forEach((line) => {
             if (!line.children.length || line.to - line.from < 1) {
                 return;
             }
 
             const row = lanes[line.level];
-            let lane = row.findIndex((end) => end + 12 < line.from);
+
+            const first = line.near ? 0 : reserved[line.level] || 0;
+            let lane = row.findIndex((end, index) => index >= first && end + 12 < line.from);
 
             if (lane < 0) {
                 lane = row.length;
             }
+
+            reserved[line.level] = line.near ? Math.max(reserved[line.level] || 0, lane + 1) : first;
 
             row[lane] = line.to;
             line.lane = lane;
@@ -573,7 +621,7 @@
 
         return {
             positions: people.map((person) => ({
-                x: person.x, y: person.y, level: person.level, angle: person.angle, radius: person.radius,
+                x: person.x, y: person.y, near: Boolean(person.near), level: person.level, angle: person.angle, radius: person.radius,
                 cx: Math.cos(person.angle + 1.66) * person.radius, cy: Math.sin(person.angle + 1.66) * person.radius,
             })),
             rows,

@@ -103,15 +103,19 @@
         }
 
         const focus = Math.max(0, people.findIndex((person) => person.id === settings.focus));
-        const placed = layout(people, families, focus);
+        const circlePlan = layout(people, families, focus);
+        const rings = circlePlan.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
+        let placed = circlePlan;
+        let center = people[focus];
         people.forEach((person, id) => {
             Object.assign(person, placed.positions[id], { key: plain(person.name), missing: person.missing || [], photos: person.photos || 0 });
         });
-        const rows = placed.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
-        const links = placed.links.slice().sort((a, b) => a.level - b.level);
+        let rows = rings;
+        let links = placed.links;
 
         // Layers.
-        const { branch, names } = findBranches(people, families, focus);
+        let branch = [];
+        let names = [];
         const origins = Object.entries(people.reduce((count, person) => {
             if (person.origin) {
                 count[person.origin] = (count[person.origin] || 0) + 1;
@@ -119,13 +123,15 @@
 
             return count;
         }, {})).sort((a, b) => b[1] - a[1]).slice(0, palette.length).map(([name]) => name);
-        people.forEach((person, id) => {
+        const paint = () => people.forEach((person, id) => {
             person.colors = {
                 branch: branch[id] < 0 ? colors.neutral : palette[branch[id] % palette.length],
                 origin: origins.includes(person.origin) ? palette[origins.indexOf(person.origin)] : colors.neutral,
                 none: colors.neutral,
             };
         });
+        ({ branch, names } = findBranches(people, families, focus));
+        paint();
 
         const state = { view: 'tree', color: 'branch', photos: true, missing: false, selected: people[focus] };
         const view = { k: 0.8, x: 0, y: 0, vx: 0, vy: 0, target: 0.8, anchor: null, flight: null };
@@ -142,10 +148,11 @@
         let moved = 0;
         let last = 0;
         let miniature = null;
+        let motion = null;
         let pen = canvas.getContext('2d');
 
         const circle = () => state.view === 'circle';
-        const bounds = () => (circle() ? { x0: -placed.radius, x1: placed.radius, y0: -placed.radius, y1: placed.radius } : placed.bounds);
+        const bounds = () => (circle() ? { x0: -circlePlan.radius, x1: circlePlan.radius, y0: -circlePlan.radius, y1: circlePlan.radius } : placed.bounds);
         /** Far away, generations keep a readable height: only the width shrinks. */
         const vertical = () => (circle() ? view.k : Math.max(view.k, Math.min(0.2, (height - 90) / (placed.bounds.y1 - placed.bounds.y0))));
         const fitting = () => {
@@ -164,8 +171,19 @@
             }
         }
 
-        function zoom(factor, x = width / 2, y = height / 2) {
+        /** Stops the current movement. Nobody may stay between two places. */
+        function arrive() {
             view.flight = null;
+
+            if (motion) {
+                motion(1);
+                motion = null;
+                miniature = null;
+            }
+        }
+
+        function zoom(factor, x = width / 2, y = height / 2) {
+            arrive();
             view.vx = view.vy = 0;
             view.target = limit(view.target * factor);
             view.anchor = [x, y, ...world(x, y)];
@@ -174,6 +192,7 @@
 
         function travel(x, y, k, duration) {
             const zoomed = limit(k);
+            view.flight && motion && arrive();
             view.anchor = null;
             view.vx = view.vy = 0;
 
@@ -194,6 +213,47 @@
             travel(x, y, circle() ? 0.2 : k || Math.max(0.7, view.k), distance > width ? 1100 : 550);
         }
 
+        /** Gathers the family around a person. Everybody walks to their new place, and the view follows the person. */
+        function gather(person, k, animate) {
+            const from = people.map(({ x, y }) => [x, y]);
+            const lines = links;
+            center = person;
+            placed = layout(people, families, people.indexOf(person));
+            rows = placed.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
+            links = placed.links;
+            ({ branch, names } = findBranches(people, families, people.indexOf(person)));
+            paint();
+            miniature = null;
+            const to = placed.positions;
+            const move = (t) => {
+                const between = (a, b) => a + (b - a) * t;
+                people.forEach((other, id) => {
+                    other.x = between(from[id][0], to[id].x);
+                    other.y = between(from[id][1], to[id].y);
+                });
+                links = t === 1 ? placed.links : placed.links.map((link, index) => {
+                    const old = lines[index];
+                    const now = { ...link };
+                    ['center', 'from', 'to', 'y', 'bus'].forEach((key) => { now[key] = between(old[key], link[key]); });
+
+                    return now;
+                });
+            };
+            const place = to[people.indexOf(person)];
+            people.forEach((other, id) => { other.near = to[id].near; });
+
+            if (animate && !calm.matches) {
+                motion = move;
+                move(0);
+                travel(place.x, place.y, k, 800);
+                view.flight.dip = 0;
+            } else {
+                motion = null;
+                move(1);
+                travel(place.x, place.y, k, 0);
+            }
+        }
+
         function seeAll() {
             const box = bounds();
             travel((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, fitting(), 900);
@@ -209,6 +269,7 @@
                 const flight = view.flight;
                 flight.t = Math.min(1, flight.t + elapsed / flight.duration);
                 const eased = flight.t < 0.5 ? 4 * flight.t ** 3 : 1 - (2 - 2 * flight.t) ** 3 / 2;
+                motion && motion(eased);
                 view.x = flight.from[0] + (flight.to[0] - flight.from[0]) * eased;
                 view.y = flight.from[1] + (flight.to[1] - flight.from[1]) * eased;
                 view.k = view.target = Math.exp(Math.log(flight.from[2]) + Math.log(flight.to[2] / flight.from[2]) * eased - flight.dip * Math.sin(Math.PI * eased));
@@ -216,6 +277,8 @@
 
                 if (!more) {
                     view.flight = null;
+                    motion = null;
+                    miniature = null;
                 }
             } else if (view.anchor) {
                 view.k *= (view.target / view.k) ** (calm.matches ? 1 : 1 - Math.exp(-elapsed / 70));
@@ -240,8 +303,11 @@
                 more = true;
             }
 
-            view.x = Math.max(box.x0, Math.min(box.x1, view.x));
-            view.y = Math.max(box.y0, Math.min(box.y1, view.y));
+            if (!motion) {
+                view.x = Math.max(box.x0, Math.min(box.x1, view.x));
+                view.y = Math.max(box.y0, Math.min(box.y1, view.y));
+            }
+
             draw();
 
             if (more) {
@@ -272,7 +338,7 @@
 
             if (circle()) {
                 const radius = Math.hypot(x, y);
-                const row = rows.find((candidate) => Math.abs(candidate.radius - radius) < CELL / 2 + 20);
+                const row = rings.find((candidate) => Math.abs(candidate.radius - radius) < CELL / 2 + 20);
                 let angle = Math.atan2(y, x) - START;
 
                 while (angle < -0.09) {
@@ -454,8 +520,7 @@
             const [right, bottom] = world(width, height);
             const project = () => pen.setTransform(ratio * k, 0, 0, ratio * ky, ratio * (width / 2 - view.x * k), ratio * (height / 2 - view.y * ky));
             project();
-            pen.beginPath();
-            links.forEach((link) => {
+            const trace = (link) => {
                 const partners = link.partners.map((id) => people[id].x);
 
                 if (Math.max(link.to, ...partners) < left || Math.min(link.from, ...partners) > right || link.y > bottom || (link.y < top - 900 && link.bus < top - 900)) {
@@ -480,22 +545,34 @@
                         pen.lineTo(people[id].x, people[id].y - HALF_HEIGHT);
                     });
                 }
+            };
+
+            // The lines of the close relatives stand out.
+            [false, true].forEach((near) => {
+                project();
+                pen.beginPath();
+                links.forEach((link) => link.near === near && trace(link));
+                pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+                pen.strokeStyle = colors.line;
+                pen.lineWidth = Math.max((near ? 2.6 : 2) * k, 0.6);
+                pen.globalAlpha = near ? 1 : k < 0.1 ? 0.55 : 0.4;
+                pen.stroke();
+                pen.globalAlpha = 1;
             });
-            pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-            pen.strokeStyle = colors.line;
-            pen.lineWidth = Math.max(2 * k, 0.6);
-            pen.globalAlpha = k < 0.1 ? 0.55 : 1;
-            pen.stroke();
-            pen.globalAlpha = 1;
             project();
             pen.textAlign = 'center';
             rows.forEach((row) => {
-                if (row.y + HALF_HEIGHT + 20 < top || row.y - HALF_HEIGHT - 20 > bottom) {
+                if (!motion && (row.y + HALF_HEIGHT + 20 < top || row.y - HALF_HEIGHT - 20 > bottom)) {
                     return;
                 }
 
-                for (let i = firstAfter(row.people, left - 90); i < row.people.length && row.people[i].x < right + 90; i++) {
+                // While people move, they are not sorted from left to right.
+                for (let i = motion ? 0 : firstAfter(row.people, left - 90); i < row.people.length && (motion || row.people[i].x < right + 90); i++) {
                     const person = row.people[i];
+
+                    if (motion && (Math.abs(person.x - (left + right) / 2) > (right - left) / 2 + 90 || Math.abs(person.y - (top + bottom) / 2) > (bottom - top) / 2 + HALF_HEIGHT + 20)) {
+                        continue;
+                    }
 
                     if (k > NEAR) {
                         card(person, row.members[i]);
@@ -712,11 +789,20 @@
             wake();
         }
 
-        async function select(person, move) {
+        async function select(person, move, remember = true) {
             state.selected = person;
             wake();
 
-            if (move) {
+            // The back button of the browser returns to the previous person.
+            if (remember && window.history.state !== person.id) {
+                const address = new URL(window.location.href);
+                address.searchParams.set('person', person.id);
+                window.history.pushState(person.id, '', address);
+            }
+
+            if (!circle() && person !== center) {
+                gather(person, typeof move === 'number' ? move : Math.max(0.5, view.k), true);
+            } else if (move) {
                 reach(person, move === true ? 0 : move);
             }
 
@@ -785,7 +871,8 @@
             canvas.setPointerCapture(event.pointerId);
             pointers.set(event.pointerId, position(event));
             moved = pointers.size > 1 ? 99 : 0;
-            Object.assign(view, { flight: null, anchor: null, target: view.k, vx: 0, vy: 0 });
+            arrive();
+            Object.assign(view, { anchor: null, target: view.k, vx: 0, vy: 0 });
             last = performance.now();
             canvas.style.cursor = 'grabbing';
         });
@@ -871,7 +958,8 @@
             const place = map.getBoundingClientRect();
             const box = bounds();
             const wide = circle() ? (box.y1 - box.y0) * place.width / place.height : box.x1 - box.x0;
-            view.flight = view.anchor = null;
+            arrive();
+            view.anchor = null;
             view.x = (box.x0 + box.x1) / 2 + ((event.clientX - place.left) / place.width - 0.5) * wide;
             view.y = box.y0 + (event.clientY - place.top) / place.height * (box.y1 - box.y0);
             wake();
@@ -897,10 +985,13 @@
             explainColor();
 
             if (changed) {
-                view.flight = view.anchor = null;
+                arrive();
+                view.anchor = null;
 
                 if (circle()) {
                     travel(0, 0, 0, 0);
+                } else if (state.selected !== center) {
+                    gather(state.selected, 0.78, false);
                 } else {
                     travel(state.selected.x, state.selected.y, 0.78, 0);
                 }
@@ -952,7 +1043,12 @@
         resize();
         new ResizeObserver(resize).observe(canvas.parentElement);
         travel(state.selected.x, state.selected.y, 0.78, 0);
-        select(state.selected, false);
+        window.history.replaceState(state.selected.id, '');
+        select(state.selected, false, false);
+        window.addEventListener('popstate', (event) => {
+            const person = people.find((other) => other.id === event.state);
+            person && select(person, true, false);
+        });
         Promise.all([`700 25px ${fonts.display}`, `600 12px ${fonts.text}`].map((font) => document.fonts.load(font))).then(() => {
             labels.clear();
             wake();
