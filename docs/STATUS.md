@@ -17,6 +17,7 @@ Never write personal data, site addresses or credentials in this file.
 - Photos (0.3.0), the first part that writes to webtrees: import of many files with duplicates and backs recognised, library with filters, date and place for several photos at once, frames and names on the faces, date, place, event, back with its text. Portraits are centered on the framed face. Tried in a browser with invented images; `tests/integration.py` covers the rights, the pending changes and the files.
 - 0.3.1: choosing somebody in the tree gathers their close relatives around them, with an animation. The lines of the others are dimmed, and the back button of the browser returns to the previous person. Colors follow the chosen person. The circle keeps its places.
 - 0.3.2: the chosen person's parents always touch, even after several marriages, and brothers and sisters stay side by side whatever the number of their descendants. Relatives are placed in three circles, see `closeness` in `resources/js/layout.js`.
+- 0.3.3: the chosen person's brothers and sisters, and their children, stand from the oldest to the youngest, each with their partner on the right, then the children of the other marriages. The family of a partner moves to the nearest end.
 
 ## Good to know
 

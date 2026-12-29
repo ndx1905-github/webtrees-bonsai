@@ -285,6 +285,112 @@
         return (id) => (first.has(id) ? 1 : second.has(id) ? 2 : 3);
     }
 
+    const firstBirth = (people, family) => Math.min(...family.children.map((id) => people[id].birth || Infinity));
+
+    /** Families of a block of partners that have children, the oldest first. */
+    const marriages = (people, families, block) => [...new Set(block.members.flatMap((id) => people[id].parentsOf))].sort((a, b) => a - b)
+        .filter((f) => families[f].children.length)
+        .map((f) => [firstBirth(people, families[f]), f])
+        .sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]))
+        .map(([, f]) => f);
+
+    /** When a parent had several marriages, the partners stand in the order of the children, from left to right. */
+    function lockParents(people, families, start) {
+        const own = people[start].childOf[0];
+        const parents = own === undefined ? [] : families[own].partners;
+
+        if (parents.length !== 2 || people[parents[0]].block !== people[parents[1]].block) {
+            return;
+        }
+
+        const block = people[parents[0]].block;
+        const order = marriages(people, families, block);
+
+        if (order.length < 2 || (order[0] !== own && order[order.length - 1] !== own)) {
+            return;
+        }
+
+        const [other, main] = parents.slice().sort((a, b) => people[a].parentsOf.length - people[b].parentsOf.length);
+        const wanted = order[0] === own;
+
+        if ((block.members.indexOf(other) < block.members.indexOf(main)) !== wanted) {
+            block.members.reverse();
+        }
+
+        block.locked = true;
+
+        if (block.sets.length > 1) {
+            const place = (id) => block.chain.parts.findIndex((part) => part.some((candidate) => candidate !== block && block.sets.some((set) => set.people.includes(id) && set.blocks.includes(candidate))));
+            block.chain.locked = true;
+            block.chain.turned = (place(other) < place(main)) !== wanted;
+        }
+    }
+
+    /**
+     * Brothers and sisters from the oldest to the youngest, one marriage of the parents after the other, each with
+     * their partner on the right. The family of a partner moves to the nearest end.
+     */
+    function sortChildren(people, families, row, parents) {
+        const children = [...new Set(parents.flatMap((f) => {
+            const known = families[f].children.filter((id) => people[id].birth).sort((a, b) => people[a].birth - people[b].birth || a - b);
+            families[f].children.forEach((id, index, all) => known.includes(id) || known.splice(index ? known.indexOf(all[index - 1]) + 1 : 0, 0, id));
+
+            return known;
+        }))].filter((id) => row.includes(people[id].block));
+        const sorted = [...new Set(children.map((id) => people[id].block))];
+
+        if (sorted.length < 2) {
+            return row;
+        }
+
+        const set = sorted[0].sets.find((candidate) => sorted.filter((block) => candidate.blocks.includes(block)).length > 1);
+        const left = [];
+        const right = [];
+        sorted.forEach((block, index) => {
+            if (block.members.length === 2 && !children.includes(block.members[0])) {
+                block.members.reverse();
+            }
+
+            const other = block.sets.find((candidate) => candidate !== set && !candidate.blocks.every((member) => sorted.includes(member)));
+
+            if (other) {
+                // Everybody on the other side of the couple: first the brothers and sisters of the partner.
+                const order = blocksOf(block.chain);
+                const here = order.indexOf(block);
+                const first = order.findIndex((member) => member !== block && other.blocks.includes(member));
+                const side = (first < here ? order.slice(0, here) : order.slice(here + 1)).filter((member) => !sorted.includes(member));
+                const near = side.filter((member) => other.blocks.includes(member));
+                const far = side.filter((member) => !other.blocks.includes(member));
+                const before = index < sorted.length / 2;
+                (before ? left : right).push(...((first < here) === before ? side : before ? [...far.reverse(), ...near] : [...near, ...far.reverse()]));
+            }
+        });
+        const moved = new Set([...sorted, ...left, ...right]);
+        const place = row.findIndex((block) => sorted.includes(block));
+        const rest = (list) => list.filter((block) => !moved.has(block));
+
+        return [...rest(row.slice(0, place)), ...new Set([...left, ...sorted, ...right]), ...rest(row.slice(place))];
+    }
+
+    /** Joins the chains of these children into one, whose order is fixed. The other rows adapt to it. */
+    function lockChildren(people, families, parents, level) {
+        const blocks = [...new Set(parents.flatMap((f) => families[f].children).map((id) => people[id].block))].filter((block) => block.row === level);
+
+        if (blocks.length < 2) {
+            return;
+        }
+
+        const chains = [...new Set(blocks.map((block) => block.chain))];
+        const list = sortChildren(people, families, chains.flatMap((chain) => blocksOf(chain)), parents);
+        const chain = { row: level, parts: [list], turned: false, locked: true, width: list.reduce((sum, block) => sum + block.width, 0) };
+        list.forEach((block) => {
+            block.chain = chain;
+        });
+        blocks.forEach((block) => {
+            block.locked = block.members.length === 2;
+        });
+    }
+
     function layoutGroup(people, families, group) {
         const direct = directLine(people, families, group[0]);
         const blocks = makeBlocks(people, families, group, direct);
@@ -293,6 +399,13 @@
             block.direct = block.members.some((id) => direct.has(id)) ? 1 : 0;
         });
         makeChains(people, families, blocks);
+        lockParents(people, families, group[0]);
+
+        // The chosen person among their brothers and sisters, then their children.
+        const start = people[group[0]];
+        const above = start.childOf.length && families[start.childOf[0]].partners.length ? people[families[start.childOf[0]].partners[0]].block : null;
+        lockChildren(people, families, above ? marriages(people, families, above) : start.childOf, start.row);
+        lockChildren(people, families, marriages(people, families, start.block), start.row + 1);
         const top = Math.min(...blocks.map((block) => block.row));
         const rows = [];
 
@@ -378,7 +491,7 @@
 
         /** Turns the blocks: each partner on the side of their own brothers, sisters and parents. */
         const orientCouples = () => blocks.forEach((block) => {
-            if (block.members.length < 2) {
+            if (block.members.length < 2 || block.locked) {
                 return;
             }
 
@@ -438,7 +551,7 @@
                     const straight = compare(false);
                     const turned = compare(true);
 
-                    if (Math.abs(straight.cost - turned.cost) > 1) {
+                    if (!chain.locked && Math.abs(straight.cost - turned.cost) > 1) {
                         chain.turned = turned.cost < straight.cost;
                     }
 

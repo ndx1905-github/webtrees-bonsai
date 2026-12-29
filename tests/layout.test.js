@@ -110,6 +110,10 @@ test('parents stand next to each other, and their children side by side', () => 
     const row = rows[positions[4].level].members;
     row.slice(1).forEach((id, index) => assert.ok(positions[id].x - positions[row[index]].x < 200));
     assert.ok((positions[0].x - positions[1].x) * (positions[10].x - positions[14].x) > 0, 'each parent on the side of their siblings');
+
+    // The oldest first with his wife, then the others, then the child of another marriage, below its mother.
+    assert.deepStrictEqual(row.filter((id) => positions[id].near), [4, 20, 5, 15, 6, 7]);
+    assert.ok(positions[1].x < positions[0].x && positions[0].x < positions[2].x);
 });
 
 test('unusual data', () => {
