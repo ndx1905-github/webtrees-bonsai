@@ -1,0 +1,76 @@
+'use strict';
+
+const assert = require('node:assert');
+const test = require('node:test');
+const { layout, CARD_WIDTH } = require('../resources/js/layout.js');
+
+/** Invented tree with cousins, second marriages, marriages between branches and unlinked people. */
+function randomTree(size) {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const people = [];
+    const families = [];
+    let generation = Array.from({ length: 8 }, () => people.push({ birth: 1700 }) - 1);
+
+    while (people.length < size) {
+        const next = [];
+        const singles = generation.slice();
+
+        while (singles.length > 1 && people.length < size) {
+            const first = singles.splice(Math.floor(random() * singles.length), 1)[0];
+            const partner = random() < 0.6 ? people.push({ birth: people[first].birth }) - 1 : singles.splice(Math.floor(random() * singles.length), 1)[0];
+            const children = Array.from({ length: Math.floor(random() * 5) }, () => people.push({ birth: people[first].birth + 28 }) - 1);
+            families.push({ partners: [first, partner], children });
+            next.push(...children);
+
+            if (random() < 0.1) {
+                families.push({ partners: [first, people.push({ birth: 0 }) - 1], children: [] });
+            }
+        }
+
+        generation = next.length > 1 ? next : Array.from({ length: 6 }, () => people.push({ birth: 1700 }) - 1);
+    }
+
+    people.push({ birth: 0 }, { birth: 1850 });
+
+    return { people, families };
+}
+
+function checkTree(people, families) {
+    const result = layout(people, families, 0);
+    result.positions.forEach((position) => ['x', 'y', 'cx', 'cy'].forEach((key) => assert.ok(Number.isFinite(position[key]))));
+    assert.strictEqual(result.rows.reduce((sum, row) => sum + row.members.length, 0), people.length, 'everybody is placed');
+    result.rows.forEach((row) => row.members.forEach((id, index) => {
+        if (index) {
+            const previous = result.positions[row.members[index - 1]];
+            assert.ok(result.positions[id].x - previous.x > CARD_WIDTH, 'cards do not overlap');
+            assert.ok((result.positions[id].angle - previous.angle) * row.radius > 149, 'circle cells do not overlap');
+        }
+    }));
+
+    return result;
+}
+
+test('a simple family', () => {
+    const { positions } = checkTree([{ birth: 1900 }, { birth: 1902 }, { birth: 1930 }, { birth: 1933 }], [{ partners: [0, 1], children: [2, 3] }]);
+    assert.strictEqual(positions[0].y, positions[1].y);
+    assert.ok(positions[2].y > positions[0].y);
+    assert.ok(Math.abs((positions[0].x + positions[1].x) - (positions[2].x + positions[3].x)) < 2, 'parents are centered');
+});
+
+test('unusual data', () => {
+    checkTree([{ birth: 0 }], []);
+    checkTree([{}, {}, {}], [{ partners: [], children: [0, 1] }]);
+    checkTree([{}, {}, {}], [{ partners: [0, 1], children: [2] }, { partners: [0, 2], children: [] }]);
+    checkTree([{}, {}], [{ partners: [0], children: [1] }, { partners: [1], children: [0] }]);
+    assert.deepStrictEqual(layout([], [], 0).positions, []);
+});
+
+test('large trees', () => {
+    [400, 10000].forEach((size) => {
+        const { people, families } = randomTree(size);
+        const start = Date.now();
+        const { bounds } = checkTree(people, families);
+        console.log(`${people.length} people: ${Date.now() - start} ms, ${Math.round(bounds.x1 - bounds.x0)} x ${Math.round(bounds.y1 - bounds.y0)}`);
+    });
+});
