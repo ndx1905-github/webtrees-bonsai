@@ -112,6 +112,9 @@ try:
     people = {person["id"]: person for person in data["people"]}
     check("member: tree data", people["I1"]["birth"] == 1901 and people["I1"]["surname"] == "Applegate" and people["I1"]["married"] == "Lindqvist" and "married" not in people["I2"] and people["I1"]["sex"] == "F" and people["I1"]["photos"] == 1 and "photo" in people["I2"]["missing"])
     names = [[data["people"][i]["id"] for i in family["partners"] + family["children"]] for family in data["families"]]
+    unions = [family for family in json.loads(member.get("/tree/demo/bonsai/data")[1])["families"] if "start" in family]
+    check("member: years of the marriages", [(union["start"], union["end"], union["how"]) for union in unions] == [(1926, 1970, "death")])
+    check("member: marriages on the page and in the panel", all("married in 1926, until a death in 1970 · " in browser for browser in (member.person("I1")[1], member.get("/tree/demo/bonsai/panel/I1")[1])))
     check("member: family links", ["I2", "I1", "I4"] in names and ["I5", "I1"] in names)
     check("member: confidential person only has a name in the tree", set(people.get("I3", {})) <= {"id", "name", "first", "private"})
     status, page, _ = member.get("/tree/demo/bonsai/panel/I1")

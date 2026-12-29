@@ -23,6 +23,17 @@
     const CELL = 470;
     const SLOT = 150;
 
+    /** Whoever is separated from their partner by somebody else, or null when the partners stand side by side. */
+    function apart(people, family) {
+        const [a, b] = family.partners;
+
+        if (family.partners.length !== 2 || people[a].level !== people[b].level || Math.abs(people[a].x - people[b].x) < PITCH * 1.3) {
+            return null;
+        }
+
+        return (people[a].unions || people[a].parentsOf.length) > (people[b].unions || people[b].parentsOf.length) ? b : a;
+    }
+
     const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
 
     const median = (list) => {
@@ -94,6 +105,11 @@
         return groups;
     }
 
+    const firstBirth = (people, family) => Math.min(...family.children.map((id) => people[id].birth || Infinity));
+
+    /** Year of the wedding or, without it, of the first child. Unknown years come last. */
+    const beginning = (people, family) => Math.min(family.start || firstBirth(people, family), 9999);
+
     /** The first person of the group and all their ancestors. */
     function directLine(people, families, start) {
         const direct = new Set();
@@ -112,8 +128,8 @@
     }
 
     /**
-     * Partners of the same generation form one block. Whoever has the most partners stands next to the two most
-     * important ones: first the other parent of the direct line, then the one with the most children.
+     * Partners of the same generation form one block: the partners of somebody who married several times stand from
+     * the first to the last, from left to right.
      */
     function makeBlocks(people, families, group, direct) {
         const blocks = [];
@@ -141,17 +157,17 @@
             const left = new Set(members);
             const branch = (id) => {
                 left.delete(id);
-                const value = (other) => (direct.has(id) && direct.has(other) ? 1000 : 0)
-                    + people[other].parentsOf.reduce((sum, f) => sum + (families[f].partners.includes(id) ? 1 + families[f].children.length : 0), 0);
+                const time = (other) => Math.min(...people[id].parentsOf.map((f, index) => (families[f].partners.includes(other) ? beginning(people, families[f]) * 100 + index : Infinity)));
                 const partners = [...new Set(people[id].parentsOf.flatMap((f) => families[f].partners))].filter((other) => left.has(other));
                 partners.forEach((other) => left.delete(other));
 
-                return partners.map((other) => [value(other), other]).sort((x, y) => y[0] - x[0] || x[1] - y[1])
-                    .map(([, other]) => [other, ...branch(other).flat()]);
+                return partners.map((other, index) => [time(other), index, other]).sort((x, y) => (x[0] === y[0] ? x[1] - y[1] : x[0] - y[0]))
+                    .map(([, , other]) => [other, ...branch(other).flat()]);
             };
-            // The most important partner is at the end of the block: their own brothers and sisters can stand next to them.
-            const [closest = [], ...others] = branch(main);
-            block.members = [...others.flat().reverse(), main, ...closest];
+            const partners = branch(main);
+            // Between the first two, or next to the other parent of the direct line.
+            const place = Math.min(partners.length, Math.max(1, partners.findIndex(([id]) => direct.has(main) && direct.has(id))));
+            block.members = [...partners.slice(0, place).flatMap((list) => list.slice().reverse()), main, ...partners.slice(place).flat()];
             block.width = members.length * PITCH + GAP;
             blocks.push(block);
         });
@@ -289,12 +305,10 @@
         return (id) => (first.has(id) ? 1 : second.has(id) ? 2 : 3);
     }
 
-    const firstBirth = (people, family) => Math.min(...family.children.map((id) => people[id].birth || Infinity));
-
     /** Families of a block of partners that have children, the oldest first. */
     const marriages = (people, families, block) => [...new Set(block.members.flatMap((id) => people[id].parentsOf))].sort((a, b) => a - b)
         .filter((f) => families[f].children.length)
-        .map((f) => [firstBirth(people, families[f]), f])
+        .map((f) => [beginning(people, families[f]), f])
         .sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]))
         .map(([, f]) => f);
 
@@ -322,7 +336,8 @@
         }
 
         const [other, main] = parents.slice().sort((a, b) => people[a].parentsOf.length - people[b].parentsOf.length);
-        const wanted = order[order.length - 1] !== own;
+        // More than two partners already stand in the right order.
+        const wanted = block.members.length > 2 ? block.members.indexOf(other) < block.members.indexOf(main) : order[order.length - 1] !== own;
 
         if ((block.members.indexOf(other) < block.members.indexOf(main)) !== wanted) {
             block.members.reverse();
@@ -389,6 +404,12 @@
         const order = marriages(people, families, block);
 
         if (order.length < 2 || block.locked) {
+            return;
+        }
+
+        if (block.members.length > 2) {
+            block.locked = true;
+
             return;
         }
 
@@ -479,7 +500,17 @@
 
         const offset = (id) => (people[id].block.members.indexOf(id) + 0.5) * PITCH + GAP / 2;
         const personX = (id) => people[id].block.x + offset(id);
-        const familyX = (family) => mean((family.partners.length ? family.partners : family.children).map(personX));
+        // Partners who do not stand side by side: the children are below the one with the fewest marriages.
+        const familyX = (family) => {
+            const [a, b] = family.partners;
+
+            if (family.partners.length === 2 && people[a].block === people[b].block && Math.abs(people[a].block.members.indexOf(a) - people[b].block.members.indexOf(b)) > 1) {
+                return personX(people[a].parentsOf.length > people[b].parentsOf.length ? b : a);
+            }
+
+            return meanX(family);
+        };
+        const meanX = (family) => mean((family.partners.length ? family.partners : family.children).map(personX));
         const groupFamilies = [...new Set(group.flatMap((id) => people[id].parentsOf.concat(people[id].childOf)))].map((f) => families[f]);
 
         // First order: walk up to the oldest ancestors, then down through their descendants.
@@ -751,7 +782,7 @@
      */
     function layout(source, links, focus) {
         const people = source.map((person) => ({ birth: person.birth || 0, parentsOf: [], childOf: [] }));
-        const families = links.map((family) => ({ partners: family.partners.slice(), children: family.children.slice() }));
+        const families = links.map((family) => ({ ...family, partners: family.partners.slice(), children: family.children.slice() }));
 
         if (!people.length) {
             return { positions: [], rows: [], links: [], bounds: { x0: 0, x1: 1, y0: 0, y1: 1 }, radius: 1 };
@@ -804,13 +835,14 @@
         const reserved = [];
         const lines = families.filter((family) => family.children.length || family.partners.length > 1).map((family) => {
             const anchor = family.partners.length ? family.partners : family.children;
-            const center = mean(anchor.map((id) => people[id].x));
+            const far = apart(people, family);
+            const center = far === null ? mean(anchor.map((id) => people[id].x)) : people[far].x;
             const level = family.partners.length ? Math.max(...family.partners.map((id) => people[id].level)) : Math.max(0, people[family.children[0]].level - 1);
             const xs = family.children.map((id) => people[id].x).concat(center);
 
             const near = family.partners.some((id) => people[id].near) && (!family.children.length || family.children.some((id) => people[id].near));
 
-            return { ...family, near, center, level, from: Math.min(...xs), to: Math.max(...xs), lane: 0 };
+            return { ...family, near, far, center, level, from: Math.min(...xs), to: Math.max(...xs), lane: 0 };
         });
         // The close relatives come first: their lines are the nearest to the cards.
         lines.slice().sort((a, b) => b.near - a.near || a.from - b.from).forEach((line) => {
@@ -836,7 +868,7 @@
         const tops = [0];
 
         for (let level = 1; level < count; level++) {
-            tops[level] = tops[level - 1] + CARD_HEIGHT + 44 + Math.max(1, lanes[level - 1].length) * 12;
+            tops[level] = tops[level - 1] + CARD_HEIGHT + 66 + Math.max(1, lanes[level - 1].length) * 12;
         }
 
         people.forEach((person) => {
@@ -844,7 +876,7 @@
         });
         lines.forEach((line) => {
             line.y = tops[line.level];
-            line.bus = line.y + CARD_HEIGHT / 2 + 24 + line.lane * 12;
+            line.bus = line.y + CARD_HEIGHT / 2 + 46 + line.lane * 12;
         });
 
         const rows = tops.map((y, level) => {

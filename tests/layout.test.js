@@ -172,12 +172,28 @@ test('photos that look the same', () => {
     assert.ok(image(bars(1)).sharpness > image(bars(8)).sharpness * 1.5, 'sharp edges');
 });
 
+test('several marriages, from the first to the last', () => {
+    // 0 married 3 in 1920, 1 in 1930 and 2 in 1950. 6 is their brother and the chosen person.
+    const people = [1899, 1905, 1920, 1900, 1921, 1951, 1895, 1870, 1872].map((birth) => ({ birth }));
+    const families = [
+        { partners: [0, 1], children: [], start: 1930 }, { partners: [0, 2], children: [5], start: 1950 }, { partners: [0, 3], children: [4] }, { partners: [7, 8], children: [6, 0] },
+    ];
+    const { positions, links } = layout(people, families, 6);
+    const order = [0, 1, 2, 3].sort((a, b) => positions[a].x - positions[b].x);
+    assert.ok([[3, 0, 1, 2], [2, 1, 0, 3]].some((expected) => expected.join() === order.join()), order.join());
+    const last = links.find((link) => link.partners.includes(2));
+    assert.strictEqual(last.far, 2, 'joined below the cards');
+    assert.ok(Math.abs(positions[5].x - positions[2].x) < 40, 'the child stands below the mother');
+    assert.strictEqual(links.find((link) => link.partners.includes(1)).far, null);
+});
+
 test('one color for each family name', () => {
-    const { rankNames, assignColors } = require('../resources/js/names.js').BonsaiNames;
+    const { rankNames, assignColors, usualSpelling } = require('../resources/js/names.js').BonsaiNames;
     const nameOf = (person) => person.surname;
     const people = ['Oak', 'Oak', 'Oak', 'Elm', 'ELM', 'Ash', '', 'Fir'].map((surname, id) => ({ surname, near: id === 7 }));
     assert.deepStrictEqual(rankNames(people[5], people, nameOf), ['ash', 'fir', 'oak', 'elm']);
     assert.deepStrictEqual(rankNames(people[6], [], nameOf), []);
+    assert.deepStrictEqual([...usualSpelling(['Oak', 'OAK', 'OAK', 'Elm'])], [['oak', 'OAK'], ['elm', 'Elm']]);
     const colors = new Map();
     assert.ok(assignColors(colors, ['ash', 'oak', 'elm', 'fir'], ['red', 'green', 'blue']));
     assert.deepStrictEqual([...colors], [['ash', 'red'], ['oak', 'green'], ['elm', 'blue']]);

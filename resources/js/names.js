@@ -63,5 +63,21 @@
         return changed;
     }
 
-    root.BonsaiNames = { keyOf, rankNames, assignColors };
+    /** The most frequent way to write each name, by key. */
+    function usualSpelling(names) {
+        const counts = new Map();
+        const usual = new Map();
+        names.forEach((name) => counts.set(name, (counts.get(name) || 0) + 1));
+        counts.forEach((count, name) => {
+            const key = keyOf(name);
+
+            if (!usual.has(key) || count > counts.get(usual.get(key))) {
+                usual.set(key, name);
+            }
+        });
+
+        return usual;
+    }
+
+    root.BonsaiNames = { usualSpelling, keyOf, rankNames, assignColors };
 }(typeof window === 'undefined' ? module.exports : window));

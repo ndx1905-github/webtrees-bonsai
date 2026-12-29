@@ -103,13 +103,41 @@ final class PersonPresenter
     }
 
     /**
+     * Marriages and other unions, the first one first.
+     *
+     * @return Collection<int,array{union:Union,partner:Individual|null}>
+     */
+    public function unions(): Collection
+    {
+        $previous = 0;
+
+        return $this->person->spouseFamilies()
+            ->filter(static fn (Family $family): bool => $family->canShow())
+            ->map(function (Family $family): array {
+                $first = $family->children()
+                    ->filter(static fn (Individual $child): bool => $child->getBirthDate()->isOK())
+                    ->map(static fn (Individual $child): int => $child->getBirthDate()->gregorianYear())
+                    ->min();
+
+                return ['union' => new Union($family), 'partner' => $family->spouse($this->person), 'first' => $first ?? 0];
+            })
+            // Without any date, a union keeps its place after the one that webtrees gives before it.
+            ->map(static function (array $item) use (&$previous): array {
+                $previous = $item['union']->start() ?: ($item['first'] ?: $previous);
+
+                return ['order' => $previous] + $item;
+            })
+            ->sortBy('order')
+            ->values();
+    }
+
+    /**
      * @return array<int,array{label:string,people:Collection<int,Individual>}>
      */
     public function relatives(): array
     {
         $parents  = new Collection();
         $siblings = new Collection();
-        $partners = new Collection();
         $children = new Collection();
 
         foreach ($this->person->childFamilies() as $family) {
@@ -118,14 +146,12 @@ final class PersonPresenter
         }
 
         foreach ($this->person->spouseFamilies() as $family) {
-            $partners->push($family->spouse($this->person));
             $children = $children->concat($family->children());
         }
 
         $groups = [
             ['label' => I18N::translate('Parents'), 'people' => $parents],
             ['label' => I18N::translate('Siblings'), 'people' => $siblings],
-            ['label' => I18N::translate('Partners'), 'people' => $partners],
             ['label' => I18N::translate('Children'), 'people' => $children],
         ];
 

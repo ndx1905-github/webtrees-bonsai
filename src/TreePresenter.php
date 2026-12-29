@@ -69,7 +69,7 @@ final class TreePresenter
             ->map(fn (Family $family): array => [
                 'partners' => $this->positionsOf($family->spouses()->all()),
                 'children' => $this->positionsOf($family->children()->all()),
-            ])
+            ] + self::union($family))
             ->filter(static fn (array $family): bool => count($family['partners']) + count($family['children']) > 1)
             ->values()
             ->all();
@@ -98,13 +98,41 @@ final class TreePresenter
     }
 
     /**
+     * When the union began and how it ended, if we know.
+     *
+     * @return array<string,int|string>
+     */
+    private static function union(Family $family): array
+    {
+        if (!$family->canShow()) {
+            return [];
+        }
+
+        $union = new Union($family);
+
+        return array_filter(['start' => $union->start(), 'end' => $union->end(), 'how' => $union->how()]);
+    }
+
+    /**
+     * The surname as it is displayed. The "surn" field, made for sorting, may keep an older spelling.
+     *
+     * @param array<string,string> $name
+     */
+    private static function surname(array $name): string
+    {
+        $surname = trim((string) ($name['surname'] ?? ''));
+
+        return $surname === Individual::NOMEN_NESCIO ? '' : $surname;
+    }
+
+    /**
      * The name after the wedding: the one that webtrees knows, or the name of the last husband.
      */
     private static function marriedName(Individual $person): string
     {
         foreach ($person->getAllNames() as $name) {
-            if ($name['type'] === '_MARNM' && $name['surn'] !== '' && $name['surn'] !== Individual::NOMEN_NESCIO) {
-                return $name['surn'];
+            if ($name['type'] === '_MARNM' && self::surname($name) !== '') {
+                return self::surname($name);
             }
         }
 
@@ -120,9 +148,9 @@ final class TreePresenter
                 continue;
             }
 
-            $surname = (string) ($spouse->getAllNames()[$spouse->getPrimaryName()]['surn'] ?? '');
+            $surname = self::surname($spouse->getAllNames()[$spouse->getPrimaryName()] ?? []);
 
-            if ($surname !== '' && $surname !== Individual::NOMEN_NESCIO) {
+            if ($surname !== '') {
                 return $surname;
             }
         }
@@ -156,7 +184,7 @@ final class TreePresenter
             'id'      => $person->xref(),
             'name'    => $name,
             'first'   => $first,
-            'surname' => ($names['surn'] ?? '') === Individual::NOMEN_NESCIO ? '' : (string) ($names['surn'] ?? ''),
+            'surname' => self::surname($names),
             'married' => self::marriedName($person),
             'sex'     => $person->sex(),
             'birth'   => $birth->isOK() ? $birth->gregorianYear() : 0,

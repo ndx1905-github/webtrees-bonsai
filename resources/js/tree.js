@@ -28,9 +28,9 @@
     const fonts = { display: token('display'), text: token('text') };
     const album = settings.style === 'album';
     const magazine = settings.style === 'magazine';
-    const colors = Object.fromEntries(['ground', 'line', 'select', 'photo', 'photo-ink', 'missing', 'missing-ink', 'neutral', 'layer-ink', 'page-ink', 'card', 'ink', 'muted', 'silhouette', 'silhouette-bg'].map((name) => [name, token(name)]));
+    const colors = Object.fromEntries(['ground', 'line', 'select', 'select-ink', 'photo', 'photo-ink', 'missing', 'missing-ink', 'neutral', 'layer-ink', 'page-ink', 'card', 'ink', 'muted', 'silhouette', 'silhouette-bg'].map((name) => [name, token(name)]));
     const palette = token('palette').split(',').map((color) => color.trim());
-    const { keyOf, rankNames, assignColors } = window.BonsaiNames;
+    const { keyOf, rankNames, assignColors, usualSpelling } = window.BonsaiNames;
     const plain = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
     function start(data) {
@@ -43,6 +43,23 @@
         }
 
         const focus = Math.max(0, people.findIndex((person) => person.id === settings.focus));
+        // The unions of each person, from the first to the last. Without a date, they keep the order of webtrees.
+        const unionsOf = people.map(() => []);
+        families.forEach((family, key) => {
+            family.key = key;
+            family.partners.forEach((id) => unionsOf[id].push(key));
+        });
+        unionsOf.forEach((keys) => {
+            let last = 0;
+            const time = new Map(keys.map((key) => {
+                const births = families[key].children.map((id) => people[id].birth).filter(Boolean);
+                last = families[key].start || (births.length ? Math.min(...births) : last);
+
+                return [key, last];
+            }));
+            keys.sort((a, b) => time.get(a) - time.get(b));
+        });
+
         const circlePlan = layout(people, families, focus);
         const rings = circlePlan.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
         let placed = circlePlan;
@@ -470,6 +487,62 @@
             return first === final ? String(first) : final - first <= 45 ? `${first}–${final}` : `± ${births[births.length >> 1]}`;
         }
 
+        /** Partners who are not side by side are joined below the cards. */
+        function bracketOf(link) {
+            if (link.far === null || link.far === undefined) {
+                return null;
+            }
+
+            const other = link.partners.find((id) => id !== link.far);
+            const side = Math.sign(people[link.far].x - people[other].x);
+            const rank = Math.max(0, unionsOf[other].indexOf(link.key));
+
+            return { x0: people[other].x + side * (12 + rank * 9), x1: people[link.far].x, y: link.y + HALF_HEIGHT + 28 + (rank % 3) * 5 };
+        }
+
+        /** Order, years and end of a marriage, below the couple. */
+        function union(link) {
+            if (link.partners.length !== 2 || link.y - HALF_HEIGHT > view.y + height / vertical() || people[link.partners[0]].level !== people[link.partners[1]].level) {
+                return;
+            }
+
+            const lists = link.partners.map((id) => unionsOf[id]);
+            const several = lists.sort((a, b) => b.length - a.length)[0];
+            const divorced = link.how === 'divorce';
+            const many = several.length > 1;
+            const years = [link.start, (divorced || many) && link.end].filter(Boolean);
+            const words = [
+                many && `${several.indexOf(link.key) + 1}.`,
+                years.length === 2 ? years.join('–') : years.length && !link.start ? `…–${link.end}` : years[0],
+                divorced ? text.divorce : many && link.how === 'death' && '†',
+            ].filter(Boolean).join(' ');
+            const [a, b] = link.partners.map((id) => people[id].x);
+            const x = link.far === null ? (a + b) / 2 : people[link.far].x;
+
+            if (divorced && link.far === null) {
+                // Two strokes across the line: the usual sign for a divorce.
+                pen.strokeStyle = colors.select;
+                pen.lineWidth = 2;
+                pen.beginPath();
+                [-3, 3].forEach((shift) => {
+                    pen.moveTo(x + shift - 3, link.y + 8);
+                    pen.lineTo(x + shift + 3, link.y - 8);
+                });
+                pen.stroke();
+            }
+
+            if (words) {
+                pen.font = `700 15px ${fonts.text}`;
+                const size = pen.measureText(words).width + 16;
+                pen.fillStyle = many ? colors.select : colors.card;
+                pen.beginPath();
+                pen.roundRect(x - size / 2, link.y + HALF_HEIGHT + 3, size, 22, album ? 11 : 0);
+                pen.fill();
+                pen.fillStyle = many ? colors['select-ink'] : colors.ink;
+                pen.fillText(words, x, link.y + HALF_HEIGHT + 19.5);
+            }
+        }
+
         function drawTree() {
             const ky = vertical();
             const k = view.k;
@@ -484,14 +557,22 @@
                     return;
                 }
 
-                if (partners.length > 1) {
+                const bracket = bracketOf(link);
+
+                if (bracket) {
+                    // Somebody else stands between them: the line goes below the cards.
+                    pen.moveTo(bracket.x0, link.y + HALF_HEIGHT);
+                    pen.lineTo(bracket.x0, bracket.y);
+                    pen.lineTo(bracket.x1, bracket.y);
+                    pen.lineTo(bracket.x1, link.y + HALF_HEIGHT);
+                } else if (partners.length > 1) {
                     pen.moveTo(Math.min(...partners), link.y);
                     pen.lineTo(Math.max(...partners), link.y);
                 }
 
                 if (link.children.length) {
                     if (partners.length) {
-                        pen.moveTo(link.center, link.y);
+                        pen.moveTo(link.center, bracket ? bracket.y : link.y);
                         pen.lineTo(link.center, link.bus);
                     }
 
@@ -565,6 +646,10 @@
                     }
                 }
             });
+
+            if (k > NEAR) {
+                links.forEach((link) => (link.near || touches(link)) && union(link));
+            }
 
             // Years of birth of each generation: those of the people on the screen, close relatives first.
             pen.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -824,7 +909,7 @@
         function refreshLegend() {
             const visible = onScreen();
             const used = new Set(visible.concat(state.selected).map((person) => person.colors[state.color]));
-            const spelling = new Map(people.map((person) => [keyOf(nameOf(person)), nameOf(person)]).reverse());
+            const spelling = usualSpelling(people.map(nameOf));
             const entries = rankNames(state.selected, visible, nameOf)
                 .filter((key) => nameColors.has(key)).map((key) => [spelling.get(key), nameColors.get(key)]);
 
@@ -975,7 +1060,13 @@
         })[button.dataset.zoom]()));
 
         panel.addEventListener('click', (event) => {
-            if (event.target.closest('[data-center]')) {
+            const other = event.target.closest('[data-person]');
+            const partner = other && people.find((person) => person.id === other.dataset.person);
+
+            if (partner && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                event.preventDefault();
+                select(partner, true);
+            } else if (event.target.closest('[data-center]')) {
                 reach(state.selected, 0.85);
             }
         });

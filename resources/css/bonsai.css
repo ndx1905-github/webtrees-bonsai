@@ -5,7 +5,7 @@
     --action: #33292a; --action-ink: #fdf9f2; --focus: #a34c08;
     --display: "Caveat", cursive; --text: "Figtree", system-ui, sans-serif;
     --h1: 700 2.9rem/1 var(--display); --h2: 700 2.1rem/1.1 var(--display); --caption: 700 1.3rem/1.2 var(--display);
-    --ground: #33292a; --line: #a8958a; --select: #ffd98a; --photo: #ffd98a; --photo-ink: #33241c; --missing: #a92f2f; --missing-ink: #ffffff; --neutral: #a99a92; --layer-ink: #241a16;
+    --ground: #33292a; --line: #a8958a; --select: #ffd98a; --select-ink: #33241c; --photo: #ffd98a; --photo-ink: #33241c; --missing: #a92f2f; --missing-ink: #ffffff; --neutral: #a99a92; --layer-ink: #241a16;
     --palette: #6fa8c9, #e08a5b, #93b56b, #c99ac0, #e6c34f, #6fbfae, #d98c8c, #b9a7e0;
     --shadow: 0 4px 10px rgb(0 0 0 / .35); --print-border: 8px; --tilt: 1; --radius: 23px;
     margin: 0; background: var(--page); color: var(--page-ink); font: 400 1rem/1.5 var(--text);
@@ -16,7 +16,7 @@
     --action: #1c3bc7; --action-ink: #ffffff; --focus: #1c3bc7;
     --display: "Instrument Sans", system-ui, sans-serif; --text: "Instrument Sans", system-ui, sans-serif;
     --h1: 500 2rem/1.15 var(--display); --h2: 600 1.25rem/1.3 var(--display); --caption: 400 .875rem/1.4 var(--text);
-    --ground: #eef0f1; --line: #7d8388; --select: #1c3bc7; --photo: #16181b; --photo-ink: #ffffff; --missing: #c4231f; --neutral: #b9bfc4; --layer-ink: #101214;
+    --ground: #eef0f1; --line: #7d8388; --select: #1c3bc7; --select-ink: #ffffff; --photo: #16181b; --photo-ink: #ffffff; --missing: #c4231f; --neutral: #b9bfc4; --layer-ink: #101214;
     --palette: #7f9ef0, #ef9048, #1fb39a, #c98fd0, #f0c63a, #5fb6d9, #e58080, #a3c25a;
     --shadow: none; --print-border: 0; --tilt: 0; --radius: 0;
 }
@@ -26,7 +26,7 @@
     --action: #10131f; --action-ink: #ffffff; --focus: #c3123f;
     --display: "Anton", Impact, sans-serif; --text: "Archivo", system-ui, sans-serif;
     --h1: 400 3rem/1.12 var(--display); --h2: 400 1.7rem/1.2 var(--display); --caption: 700 .875rem/1.4 var(--text);
-    --ground: #dfeaf2; --line: #10131f; --select: #c3123f; --photo: #10131f; --photo-ink: #ffffff; --missing: #c3123f; --neutral: #ffffff; --layer-ink: #10131f;
+    --ground: #dfeaf2; --line: #10131f; --select: #c3123f; --select-ink: #ffffff; --photo: #10131f; --photo-ink: #ffffff; --missing: #c3123f; --neutral: #ffffff; --layer-ink: #10131f;
     --palette: #5ab4ee, #ff7b8d, #5fd0a0, #c9a2ff, #ffd84a, #ffad5c, #8fe0e0, #d3d96a;
     --shadow: none; --print-border: 0; --tilt: 0; --radius: 0;
 }
@@ -135,6 +135,13 @@
 .bonsai-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bonsai-crop { position: relative; overflow: hidden; }
 .bonsai-crop img { position: absolute; top: 50%; left: 50%; max-width: none; height: auto; transform-origin: 0 0; }
+
+.bonsai-unions { display: grid; gap: .5rem; margin: 0 0 1rem; padding: 0; list-style: none; counter-reset: union; }
+.bonsai-unions li { counter-increment: union; line-height: 1.4; }
+.bonsai-unions li > * { display: block; }
+.bonsai-unions a { width: fit-content; font-weight: 600; }
+.bonsai-numbered li { position: relative; padding-left: 2rem; }
+.bonsai-numbered li::before { content: counter(union); position: absolute; top: .1rem; left: 0; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--select); color: var(--select-ink); font-size: .85rem; font-weight: 700; }
 
 /* Photos */
 .bonsai-library, .bonsai-photo { max-width: 80rem; margin: 0 auto; padding: .5rem 1.5rem 6rem; }

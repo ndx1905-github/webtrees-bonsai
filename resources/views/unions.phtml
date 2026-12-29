@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\Http\PersonPage;
+use Bonsai\PersonPresenter;
+use Fisharebest\Webtrees\I18N;
+
+/**
+ * Marriages and other unions, numbered when there are several.
+ *
+ * @var PersonPresenter $page
+ */
+
+$unions = $page->unions();
+
+?>
+<ol class="bonsai-unions <?= $unions->count() > 1 ? 'bonsai-numbered' : '' ?>">
+    <?php foreach ($unions as ['union' => $union, 'partner' => $partner]) : ?>
+        <?php $children = $union->family->children()->count() ?>
+        <li>
+            <?php if ($partner === null) : ?>
+                <span><?= I18N::translate('Unknown partner') ?></span>
+            <?php elseif ($partner->canShow()) : ?>
+                <a href="<?= e(PersonPage::url($partner)) ?>" data-person="<?= e($partner->xref()) ?>"><?= $partner->fullName() ?></a>
+            <?php else : ?>
+                <span><?= $partner->fullName() ?></span>
+            <?php endif ?>
+            <span class="bonsai-muted"><?= e(implode(' · ', array_filter([$union->text(), $children === 0 ? '' : I18N::plural('%s child', '%s children', $children, I18N::number($children))]))) ?></span>
+        </li>
+    <?php endforeach ?>
+</ol>

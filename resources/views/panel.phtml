@@ -32,6 +32,11 @@ $events     = $page->events()->filter(static fn ($fact): bool => $fact->date()->
     </div>
 </div>
 
+<?php if ($page->unions()->isNotEmpty()) : ?>
+    <h3><?= I18N::translate('Marriages and unions') ?></h3>
+    <?= view($module->name() . '::unions', ['page' => $page]) ?>
+<?php endif ?>
+
 <?php if ($stories->isNotEmpty()) : ?>
     <div class="bonsai-story bonsai-excerpt"><?= $stories->first() ?></div>
 <?php endif ?>

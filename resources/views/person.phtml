@@ -43,9 +43,13 @@ $places     = $page->places();
             <?php endif ?>
         </section>
 
-        <?php if ($relatives !== []) : ?>
+        <?php if ($relatives !== [] || $page->unions()->isNotEmpty()) : ?>
             <section class="bonsai-card">
                 <h2><?= I18N::translate('Family') ?></h2>
+                <?php if ($page->unions()->isNotEmpty()) : ?>
+                    <h3><?= I18N::translate('Marriages and unions') ?></h3>
+                    <?= view($module->name() . '::unions', ['page' => $page]) ?>
+                <?php endif ?>
                 <?php foreach ($relatives as $group) : ?>
                     <h3><?= $group['label'] ?></h3>
                     <ul class="bonsai-list">
