@@ -31,6 +31,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.5.4: the children that somebody had with an unknown person, beside other unions, have their own line from the side of the card, marked "?".
 - 0.6.0: map of the places of life: the whole family, one person, their ancestors or descendants; filters; journeys with thin animated arrows (up to 40 people); year by year with a slider; places to locate (search on OpenStreetMap on request, or a click); a form for a new residence.
 - 0.6.1: when both partners married several times, the label of a marriage is below the partner of the selected person.
+- 0.6.2: a marriage no longer lasts until the death of somebody who married again: it ended before the next marriage.
 
 ## Good to know
 

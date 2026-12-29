@@ -571,10 +571,11 @@
             const several = unionsOf[counted];
             const divorced = link.how === 'divorce';
             const many = several.length > 1;
-            const years = [link.start, (divorced || many) && link.end].filter(Boolean);
+            const end = many && link.how === 'before' ? link.start && '…' : (divorced || many) && link.end;
+            const years = [link.start, end].filter(Boolean);
             const words = [
                 many && `${several.indexOf(link.key) + 1}.`,
-                years.length === 2 ? years.join('–') : years.length && !link.start ? `…–${link.end}` : years[0],
+                many && link.how === 'before' && !link.start && link.end ? text.before.replace('{year}', link.end) : years.length === 2 ? years.join('–') : years.length && !link.start ? `…–${end}` : years[0],
                 divorced ? text.divorce : many && link.how === 'death' && '†',
             ].filter(Boolean).join(' ');
             const rings = link.married ? (divorced ? 'divorced' : 'married') : many ? 'together' : '';

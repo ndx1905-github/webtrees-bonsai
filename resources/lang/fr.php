@@ -181,6 +181,8 @@ return [
     'divorced in %s' => 'divorce en %s',
     'divorced' => 'divorce',
     'divorce' => 'divorce',
+    'ended before %s, by divorce or death' => 'terminé avant %s, par divorce ou décès',
+    'ended before the next marriage, by divorce or death' => 'terminé avant le mariage suivant, par divorce ou décès',
     'until a death in %s' => 'jusqu’à un décès en %s',
     'Foster family' => 'Famille d’accueil',
     'Adopted children' => 'Enfants adoptés',

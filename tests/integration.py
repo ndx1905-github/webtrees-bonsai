@@ -112,8 +112,9 @@ try:
     people = {person["id"]: person for person in data["people"]}
     check("member: tree data", people["I1"]["birth"] == 1901 and people["I1"]["surname"] == "Applegate" and people["I1"]["married"] == "Lindqvist" and "married" not in people["I2"] and people["I1"]["sex"] == "F" and people["I1"]["photos"] == 1 and "photo" in people["I2"]["missing"])
     names = [[data["people"][i]["id"] for i in family["partners"] + family["children"]] for family in data["families"]]
-    unions = [family for family in json.loads(member.get("/tree/demo/bonsai/data")[1])["families"] if "start" in family]
-    check("member: years of the marriages", [(union["start"], union["end"], union["how"], union["married"]) for union in unions] == [(1926, 1970, "death", True)])
+    families = [family for family in json.loads(member.get("/tree/demo/bonsai/data")[1])["families"] if "how" in family]
+    unions = [family for family in families if "start" in family]
+    check("member: years of the marriages", [(union["start"], union["end"], union["how"], union["married"]) for union in unions][:1] == [(1926, 1970, "death", True)] and any(union["how"] == "before" and union["end"] == 1920 for union in families))
     check("member: marriages on the page and in the panel", all("married in 1926, until a death in 1970 · " in browser for browser in (member.person("I1")[1], member.get("/tree/demo/bonsai/panel/I1")[1])))
     check("member: family links", ["I2", "I1", "I4"] in names and ["I5", "I1"] in names)
     check("member: confidential person only has a name in the tree", set(people.get("I3", {})) <= {"id", "name", "first", "private"})
@@ -229,6 +230,11 @@ try:
           and places(manager, query="Atlantis", check="1") == {"known": False, "close": ""}
           and places(manager, query="Riversíde Mil, Porto, Portugal", check="1") == {"known": False, "close": "Riverside Mill, Porto, Portugal"})
     check("places: not for a member without edit rights", member.get("/tree/demo/bonsai/places", query="dub")[0] == 403)
+
+    # A marriage does not last until the death of somebody who married again.
+    page = member.person("I30")[1]
+    check("marriage: over before the next one", "married, ended before 1920, by divorce or death" in page and "married in 1920, until a death in 1955" in page)
+    check("marriage: until the death of the first partner", "married in 1908, until a death in 1917" in member.person("I32")[1])
 
     # Map. A visitor and a user without role see nothing, a confidential person is never in the data.
     data = json.loads(member.get("/tree/demo/bonsai/map/data")[1])

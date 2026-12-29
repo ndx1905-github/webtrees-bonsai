@@ -7,19 +7,25 @@ namespace Bonsai;
 use Fisharebest\Webtrees\Fact;
 use Fisharebest\Webtrees\Family;
 use Fisharebest\Webtrees\I18N;
-use Fisharebest\Webtrees\Individual;
 
 use function array_filter;
+use function array_key_exists;
 use function implode;
 use function min;
+
+use const PHP_INT_MAX;
 
 /**
  * A marriage or another union: when it began, when and how it ended.
  */
 final class Union
 {
+    public const string BEFORE  = 'before';
     public const string DEATH   = 'death';
     public const string DIVORCE = 'divorce';
+
+    /** @var array<string,int>|null */
+    private array|null $remarriages = null;
 
     public function __construct(public readonly Family $family)
     {
@@ -34,7 +40,8 @@ final class Union
     }
 
     /**
-     * Year of the divorce or of the first death, or 0.
+     * Year of the divorce or of the first death, or 0. When only a later marriage shows that the union was over,
+     * the year of that marriage.
      */
     public function end(): int
     {
@@ -44,9 +51,7 @@ final class Union
             return $divorce->date()->isOK() ? $divorce->date()->gregorianYear() : 0;
         }
 
-        $deaths = $this->deaths();
-
-        return $deaths === [] ? 0 : min($deaths);
+        return min($this->deaths() ?: array_filter($this->remarriages()) ?: [0]);
     }
 
     /**
@@ -54,7 +59,12 @@ final class Union
      */
     public function how(): string
     {
-        return $this->divorce() !== null ? self::DIVORCE : ($this->deaths() === [] ? '' : self::DEATH);
+        return match (true) {
+            $this->divorce() !== null   => self::DIVORCE,
+            $this->deaths() !== []      => self::DEATH,
+            $this->remarriages() !== [] => self::BEFORE,
+            default                     => '',
+        };
     }
 
     /**
@@ -77,6 +87,7 @@ final class Union
             match ($this->how()) {
                 self::DIVORCE => $end !== 0 ? I18N::translate('divorced in %s', (string) $end) : I18N::translate('divorced'),
                 self::DEATH   => I18N::translate('until a death in %s', (string) $end),
+                self::BEFORE  => $end !== 0 ? I18N::translate('ended before %s, by divorce or death', (string) $end) : I18N::translate('ended before the next marriage, by divorce or death'),
                 default       => '',
             },
         ]));
@@ -88,14 +99,53 @@ final class Union
     }
 
     /**
+     * Years of the deaths that can have ended the union. Somebody who married again was alive after it, and a
+     * partner who died after that marriage was no longer married.
+     *
      * @return array<int,int>
      */
     private function deaths(): array
     {
-        return $this->family->spouses()
-            ->filter(static fn (Individual $person): bool => $person->canShow() && $person->getDeathDate()->isOK())
-            ->map(static fn (Individual $person): int => $person->getDeathDate()->gregorianYear())
-            ->values()
-            ->all();
+        $deaths      = [];
+        $remarriages = $this->remarriages();
+        $limit       = min(array_filter($remarriages) ?: [PHP_INT_MAX]);
+
+        foreach ($this->family->spouses() as $person) {
+            if (!array_key_exists($person->xref(), $remarriages) && $person->canShow() && $person->getDeathDate()->isOK()) {
+                $year = $person->getDeathDate()->gregorianYear();
+
+                if ($year <= $limit) {
+                    $deaths[] = $year;
+                }
+            }
+        }
+
+        return $deaths;
+    }
+
+    /**
+     * The partners who married somebody else after this union, with the year of that marriage, or 0.
+     *
+     * @return array<string,int>
+     */
+    private function remarriages(): array
+    {
+        if ($this->remarriages === null) {
+            $this->remarriages = [];
+
+            foreach ($this->family->spouses() as $person) {
+                $next = (new PersonPresenter($person))->unions()
+                    ->pluck('union')
+                    ->skipUntil(fn (Union $union): bool => $union->family === $this->family)
+                    ->skip(1)
+                    ->first(static fn (Union $union): bool => $union->married());
+
+                if ($next !== null) {
+                    $this->remarriages[$person->xref()] = $next->start();
+                }
+            }
+        }
+
+        return $this->remarriages;
     }
 }
