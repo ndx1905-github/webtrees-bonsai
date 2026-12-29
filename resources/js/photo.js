@@ -103,6 +103,12 @@
                     } }));
                 }
 
+                if (face.portrait) {
+                    actions.append(element('em', { textContent: text.portrait }));
+                } else {
+                    actions.append(element('button', { type: 'button', textContent: text.usePortrait, onclick: () => save({ action: 'portrait', person: face.id }).then(draw) }));
+                }
+
                 const remove = element('button', { type: 'button', textContent: text.remove, onclick: () => change(face, '', null) });
                 remove.setAttribute('aria-label', text.removeName.replace('{name}', face.name));
                 actions.append(remove);
@@ -353,7 +359,7 @@
         /* Date, place and event */
 
         const details = byId('bonsai-details');
-        suggestPlaces(details.elements.place, byId('bonsai-places'), settings.places);
+        suggestPlaces(details.elements.place, byId('bonsai-places'), settings.places, text);
 
         details.addEventListener('submit', async (event) => {
             event.preventDefault();

@@ -61,22 +61,52 @@
         }
     }
 
-    /** Suggests the places that webtrees knows. */
-    function suggestPlaces(input, list, url) {
+    /** Suggests the places that webtrees or other photos know, and points out a new one: it may be a typing mistake. */
+    function suggestPlaces(input, list, url, text) {
+        const hint = document.getElementById('bonsai-new-place');
+        const ask = async (values) => {
+            const response = await fetch(`${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams(values)}`).catch(() => null);
+
+            return response && response.ok ? response.json().catch(() => null) : null;
+        };
         let timer = 0;
 
+        async function check() {
+            const query = input.value.trim();
+            const answer = query ? await ask({ query, check: 1 }) : null;
+
+            // The text may have changed in the meantime.
+            if (query !== input.value.trim()) {
+                return;
+            }
+
+            hint.hidden = !answer || answer.known;
+            hint.textContent = text.newPlace;
+
+            if (answer && answer.close) {
+                const use = document.createElement('button');
+                use.type = 'button';
+                use.textContent = text.usePlace.replace('{place}', answer.close);
+                use.addEventListener('click', () => {
+                    input.value = answer.close;
+                    hint.hidden = true;
+                    input.focus();
+                });
+                hint.append(' ', use);
+            }
+        }
+
         input.addEventListener('input', () => {
+            hint.hidden = true;
             clearTimeout(timer);
             timer = setTimeout(async () => {
-                if (input.value.trim().length < 2) {
-                    return;
+                if (input.value.trim().length >= 2) {
+                    list.replaceChildren(...(await ask({ query: input.value.trim() }) || []).map(({ value }) => new Option(value, value)));
                 }
-
-                const response = await fetch(`${url}${url.includes('?') ? '&' : '?'}query=${encodeURIComponent(input.value.trim())}`).catch(() => null);
-                const places = response && response.ok ? await response.json().catch(() => []) : [];
-                list.replaceChildren(...places.map(({ value }) => new Option(value, value)));
             }, 200);
         });
+        input.addEventListener('change', check);
+        input.form.addEventListener('reset', () => { hint.hidden = true; });
     }
 
     /** A copy of an image, turned clockwise. */

@@ -179,6 +179,27 @@ final class PhotoEditor
     }
 
     /**
+     * Makes this photo the main one of a person. webtrees shows the first photo of a record.
+     */
+    public function setPortrait(Media $media, string $xref): void
+    {
+        $person = $this->person($media, $xref);
+        $facts  = self::facts($person->gedcom());
+        $links  = array_filter($facts, static fn (string $fact): bool => str_starts_with($fact, '1 OBJE @'));
+        $chosen = array_filter($links, static fn (string $fact): bool => str_starts_with($fact . "\n", '1 OBJE @' . $media->xref() . "@\n"));
+
+        if ($chosen === []) {
+            throw new HttpBadRequestException();
+        }
+
+        $gedcom = implode("\n", [...array_diff_key($facts, $links), ...$chosen, ...array_diff_key($links, $chosen)]);
+
+        if ($gedcom !== $person->gedcom()) {
+            $person->updateRecord($gedcom, true);
+        }
+    }
+
+    /**
      * Attaches the photo to an event of a person or a family, or detaches it.
      */
     public function linkEvent(Media $media, string $event, bool $link): void

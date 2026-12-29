@@ -7,10 +7,10 @@ use Bonsai\Http\PhotoAction;
 use Bonsai\Http\PhotoPage;
 use Bonsai\Http\PhotosPage;
 use Bonsai\Http\PhotoUpload;
+use Bonsai\Http\PlaceSuggestions;
 use Bonsai\Http\TreeData;
 use Bonsai\Photo;
 use Bonsai\Style;
-use Fisharebest\Webtrees\Http\RequestHandlers\AutoCompletePlace;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Tree;
 
@@ -37,11 +37,13 @@ $settings = [
     'image'   => html_entity_decode($front->downloadUrl('inline'), ENT_QUOTES | ENT_HTML5),
     'data'    => $data,
     'people'  => $can_edit ? route(TreeData::class, ['tree' => $tree->name()]) : '',
-    'places'  => route(AutoCompletePlace::class, ['tree' => $tree->name()]),
+    'places'  => route(PlaceSuggestions::class, ['tree' => $tree->name()]),
     'token'   => csrf_token(),
     'upload'  => $can_upload ? route(PhotoUpload::class, ['tree' => $tree->name()]) : '',
     'xref'    => $media->xref(),
     'text'    => [
+        'newPlace'  => I18N::translate('New place'),
+        'usePlace'  => I18N::translate('Use “%s”', '{place}'),
         'age'        => I18N::translate('%s years old', '{age}'),
         'attach'     => I18N::translate('Choose an event'),
         'born'       => I18N::translate('Not born yet'),
@@ -60,6 +62,8 @@ $settings = [
         'none'       => I18N::translate('Nobody found'),
         'parent'     => I18N::translate('Parent of %s', '{name}'),
         'partner'    => I18N::translate('Partner of %s', '{name}'),
+        'portrait'   => I18N::translate('Main photo'),
+        'usePortrait' => I18N::translate('Make it the main photo'),
         'remove'     => I18N::translate('Remove from the photo'),
         'removeName' => I18N::translate('Remove %s from this photo', '{name}'),
         'saved'      => I18N::translate('Saved'),
@@ -146,6 +150,7 @@ $settings = [
                     <?= view($module->name() . '::date', ['value' => $photo->gedcomDate()]) ?>
                     <label><?= I18N::translate('Place') ?> <input type="text" name="place" list="bonsai-places" autocomplete="off" value="<?= e($photo->place()->gedcomName()) ?>"></label>
                     <datalist id="bonsai-places"></datalist>
+                    <p class="bonsai-new-place" id="bonsai-new-place" role="status" hidden></p>
                     <button type="submit" class="bonsai-button"><?= I18N::translate('Save') ?></button>
                     <label id="bonsai-event-label"><?= I18N::translate('Event in a life') ?> <select id="bonsai-event"></select></label>
                     <ul class="bonsai-list" id="bonsai-events"></ul>

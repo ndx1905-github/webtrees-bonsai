@@ -35,11 +35,11 @@ final class PhotoPresenter
         $faces = [];
 
         foreach ($this->photo->people() as ['person' => $person, 'box' => $box]) {
-            $faces[] = ['id' => $person->xref(), 'name' => self::plain($person->fullName()), 'url' => PersonPage::url($person), 'box' => $box];
+            $faces[] = ['id' => $person->xref(), 'name' => self::plain($person->fullName()), 'url' => PersonPage::url($person), 'box' => $box, 'portrait' => $person->findHighlightedMediaFile()?->media()->xref() === $this->photo->media->xref()];
         }
 
         foreach ($this->photo->unknownFaces() as $id => $box) {
-            $faces[] = ['id' => $id, 'name' => '', 'url' => '', 'box' => $box];
+            $faces[] = ['id' => $id, 'name' => '', 'url' => '', 'box' => $box, 'portrait' => false];
         }
 
         return [

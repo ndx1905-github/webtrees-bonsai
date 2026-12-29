@@ -60,6 +60,7 @@
 
 .bonsai-print { margin: 0; padding: var(--print-border); background: var(--print); box-shadow: var(--shadow); }
 .bonsai-print img { display: block; width: 100%; height: auto; }
+.bonsai-photos img { aspect-ratio: 4 / 3; object-fit: cover; }
 .bonsai-print figcaption { padding: .35rem 0 0; font: var(--caption); text-align: center; color: #33241c; }
 .bonsai-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1.25rem; }
 .bonsai-photos > :nth-child(3n+1) { rotate: calc(var(--tilt) * -1.5deg); }
@@ -223,11 +224,18 @@ button.bonsai-face { touch-action: none; }
 .bonsai-photo .bonsai-list li { align-items: center; }
 .bonsai-photo .bonsai-list li > span { display: flex; flex-wrap: wrap; gap: .4rem; }
 .bonsai-photo .bonsai-list button { padding: .4rem .8rem; font-size: .9rem; }
+.bonsai-photo .bonsai-list { overflow-wrap: anywhere; }
+.bonsai-photo .bonsai-list li { flex-wrap: wrap; }
+.bonsai-photo .bonsai-list em { align-self: center; padding: 0 .4rem; font-style: normal; font-weight: 600; font-size: .9rem; }
 .bonsai-written { margin: 0; white-space: pre-line; }
 
 /* Written like this to win over the color of the links. */
 .bonsai .bonsai-together a.bonsai-button-light { color: var(--ink); text-decoration: none; }
 .bonsai-delete { justify-self: start; min-height: 44px; padding: .5rem 1rem; border: 1px solid currentcolor; border-radius: var(--radius); background: transparent; color: inherit; font: 600 1rem/1.5 var(--text); cursor: pointer; }
+
+.bonsai-new-place { margin: 0; font-weight: 600; }
+.bonsai-together .bonsai-new-place { align-self: center; }
+.bonsai-new-place button { min-height: 32px; padding: .2rem .7rem; border: 1px solid currentcolor; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 
 /* Duplicates */
 .bonsai .bonsai-button-page { background: transparent; border-color: currentcolor; color: var(--page-ink); }

@@ -109,6 +109,23 @@ final class PhotoLibrary
         return $links;
     }
 
+    /**
+     * Places written on the visible photos.
+     *
+     * @return Collection<int,string>
+     */
+    public function places(): Collection
+    {
+        return (new Collection($this->xrefs(Photo::PLACE)))
+            ->map($this->photo(...))
+            ->filter()
+            ->map(static fn (Photo $photo): string => $photo->place()->gedcomName())
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+    }
+
     private function photo(string $xref): Photo|null
     {
         $media = Registry::mediaFactory()->make($xref, $this->tree);
@@ -123,12 +140,15 @@ final class PhotoLibrary
     }
 
     /**
+     * @param string $tag Only the records with this tag
+     *
      * @return array<int,string>
      */
-    private function xrefs(): array
+    private function xrefs(string $tag = ''): array
     {
         return DB::table('media')
             ->where('m_file', '=', $this->tree->id())
+            ->when($tag !== '', static fn ($query) => $query->where('m_gedcom', DB::iLike(), '%1 ' . $tag . ' %'))
             ->pluck('m_id')
             ->sort(static fn (string $x, string $y): int => [strlen($y), $y] <=> [strlen($x), $x])
             ->values()

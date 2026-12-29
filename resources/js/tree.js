@@ -30,74 +30,8 @@
     const magazine = settings.style === 'magazine';
     const colors = Object.fromEntries(['ground', 'line', 'select', 'photo', 'photo-ink', 'missing', 'missing-ink', 'neutral', 'layer-ink', 'page-ink', 'card', 'ink', 'muted', 'silhouette', 'silhouette-bg'].map((name) => [name, token(name)]));
     const palette = token('palette').split(',').map((color) => color.trim());
+    const { keyOf, rankNames, assignColors } = window.BonsaiNames;
     const plain = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-    /** Branches: one color for the relatives of each grandparent, one for the descendants of the parents. */
-    function findBranches(people, families, focus) {
-        const parentsOf = people.map(() => []);
-        const childOf = people.map(() => []);
-        families.forEach((family) => {
-            family.partners.forEach((id) => parentsOf[id].push(family));
-            family.children.forEach((id) => childOf[id].push(family));
-        });
-        const parents = (id) => childOf[id].flatMap((family) => family.partners);
-        const descend = (starts) => {
-            const found = new Set(starts);
-            [...found].forEach(function visit(id) {
-                parentsOf[id].forEach((family) => family.children.forEach((child) => {
-                    if (!found.has(child)) {
-                        found.add(child);
-                        visit(child);
-                    }
-                }));
-            });
-
-            return found;
-        };
-        const relatives = (start) => {
-            const ancestors = new Set([start]);
-            [...ancestors].forEach(function visit(id) {
-                parents(id).forEach((parent) => {
-                    if (!ancestors.has(parent)) {
-                        ancestors.add(parent);
-                        visit(parent);
-                    }
-                });
-            });
-
-            return descend(ancestors);
-        };
-
-        const branch = people.map(() => -1);
-        const names = [];
-        const labels = []; // Shorter, for the legend.
-
-        if (focus < 0) {
-            return { branch, names, labels };
-        }
-
-        const common = descend(parents(focus).length ? parents(focus) : [focus]);
-        const grandparents = parents(focus).flatMap(parents);
-        const starts = grandparents.length ? grandparents : parents(focus);
-        starts.slice(0, 6).forEach((start) => {
-            const { name, surname, first } = people[start];
-            const same = starts.some((other) => other !== start && people[other].surname === surname);
-            names.push(text.through.replace('{name}', name));
-            labels.push(!surname ? name : same ? `${surname} (${first})` : surname);
-            relatives(start).forEach((id) => {
-                if (branch[id] < 0 && !common.has(id)) {
-                    branch[id] = names.length - 1;
-                }
-            });
-        });
-        names.push(text.common);
-        labels.push(text.common);
-        common.forEach((id) => {
-            branch[id] = names.length - 1;
-        });
-
-        return { branch, names, labels };
-    }
 
     function start(data) {
         const { people, families } = data;
@@ -120,27 +54,23 @@
         let links = placed.links;
 
         // Layers.
-        let branch = [];
-        let names = [];
-        let surnames = [];
-        const origins = Object.entries(people.reduce((count, person) => {
-            if (person.origin) {
-                count[person.origin] = (count[person.origin] || 0) + 1;
-            }
-
-            return count;
-        }, {})).sort((a, b) => b[1] - a[1]).slice(0, palette.length).map(([name]) => name);
-        const paint = () => people.forEach((person, id) => {
+        const nameColors = new Map();
+        const names = {
+            birth: (person) => person.surname || '',
+            married: (person) => person.married || person.surname || '',
+            none: () => '',
+        };
+        const nameOf = (person) => names[state.color](person);
+        const paint = () => people.forEach((person) => {
             person.colors = {
-                branch: branch[id] < 0 ? colors.neutral : palette[branch[id] % palette.length],
-                origin: origins.includes(person.origin) ? palette[origins.indexOf(person.origin)] : colors.neutral,
+                birth: nameColors.get(keyOf(person.surname)) || colors.neutral,
+                married: nameColors.get(keyOf(person.married || person.surname)) || colors.neutral,
                 none: colors.neutral,
             };
         });
-        ({ branch, names, labels: surnames } = findBranches(people, families, focus));
         paint();
 
-        const state = { view: 'tree', color: 'branch', photos: true, missing: false, selected: people[focus] };
+        const state = { view: 'tree', color: 'birth', photos: true, missing: false, selected: people[focus] };
         const view = { k: 0.8, x: 0, y: 0, vx: 0, vy: 0, target: 0.8, anchor: null, flight: null };
         const pointers = new Map();
         const images = new Map();
@@ -156,6 +86,7 @@
         let last = 0;
         let miniature = null;
         let motion = null;
+        let rest = 0;
         let pen = canvas.getContext('2d');
 
         const circle = () => state.view === 'circle';
@@ -228,9 +159,6 @@
             placed = layout(people, families, people.indexOf(person));
             rows = placed.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
             links = placed.links;
-            ({ branch, names, labels: surnames } = findBranches(people, families, people.indexOf(person)));
-            paint();
-            refreshLegend();
             miniature = null;
             const to = placed.positions;
             const move = (t) => {
@@ -317,10 +245,13 @@
             }
 
             draw();
+            clearTimeout(rest);
 
             if (more) {
                 before = now;
                 frame = requestAnimationFrame(tick);
+            } else {
+                rest = setTimeout(settle, 150);
             }
         }
 
@@ -821,6 +752,7 @@
 
         async function select(person, move, remember = true) {
             state.selected = person;
+            settle(); // Their name gets a color at once.
             wake();
 
             // The back button of the browser returns to the previous person.
@@ -869,14 +801,33 @@
             panel.removeAttribute('aria-busy');
         }
 
-        /** The names of the families, or the countries, and their colors. */
+        const onScreen = () => people.filter((person) => {
+            const [x, y] = spot(person);
+
+            return Math.abs(x - view.x) < width / 2 / view.k && Math.abs(y - view.y) < height / 2 / vertical();
+        });
+
+        /** Gives the colors to the names on the screen, once the view is still. */
+        function settle() {
+            if (assignColors(nameColors, rankNames(state.selected, onScreen(), nameOf), palette)) {
+                paint();
+                miniature = null;
+                wake();
+            }
+
+            refreshLegend();
+        }
+
+        /** The family names of the people on the screen, and their colors. */
         function refreshLegend() {
-            const used = new Set(people.map((person) => person.colors[state.color]));
-            const entries = (state.color === 'branch' ? surnames : state.color === 'origin' ? origins : [])
-                .map((name, index) => [name, palette[index % palette.length]]).filter(([, color]) => used.has(color));
+            const visible = onScreen();
+            const used = new Set(visible.concat(state.selected).map((person) => person.colors[state.color]));
+            const spelling = new Map(people.map((person) => [keyOf(nameOf(person)), nameOf(person)]).reverse());
+            const entries = rankNames(state.selected, visible, nameOf)
+                .filter((key) => nameColors.has(key)).map((key) => [spelling.get(key), nameColors.get(key)]);
 
             if (entries.length && used.has(colors.neutral)) {
-                entries.push([state.color === 'branch' ? text.others : text.elsewhere, colors.neutral]);
+                entries.push([text.others, colors.neutral]);
             }
 
             legend.replaceChildren(...entries.map(([name, color]) => {
@@ -893,7 +844,7 @@
         function explainColor() {
             const line = panel.querySelector('[data-layer]');
             const person = state.selected;
-            const name = { branch: names[branch[people.indexOf(person)]], origin: person.origin }[state.color];
+            const name = nameOf(person);
 
             if (!line) {
                 return;
@@ -1032,8 +983,8 @@
             const values = new FormData(layers);
             const changed = values.get('view') !== state.view;
             Object.assign(state, { view: values.get('view'), color: values.get('color'), photos: values.has('photos'), missing: values.has('missing') });
+            settle();
             explainColor();
-            refreshLegend();
 
             if (changed) {
                 arrive();
@@ -1091,7 +1042,6 @@
         });
 
         status.textContent = `${people.length.toLocaleString(settings.language)} ${text.people}`;
-        refreshLegend();
         resize();
         new ResizeObserver(resize).observe(canvas.parentElement);
         travel(state.selected.x, state.selected.y, 0.78, 0);

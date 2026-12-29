@@ -12,10 +12,8 @@ use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Tree;
 
 use function array_filter;
-use function array_pop;
 use function array_values;
 use function count;
-use function explode;
 use function html_entity_decode;
 use function preg_match;
 use function str_replace;
@@ -100,6 +98,39 @@ final class TreePresenter
     }
 
     /**
+     * The name after the wedding: the one that webtrees knows, or the name of the last husband.
+     */
+    private static function marriedName(Individual $person): string
+    {
+        foreach ($person->getAllNames() as $name) {
+            if ($name['type'] === '_MARNM' && $name['surn'] !== '' && $name['surn'] !== Individual::NOMEN_NESCIO) {
+                return $name['surn'];
+            }
+        }
+
+        if ($person->sex() !== 'F') {
+            return '';
+        }
+
+        foreach ($person->spouseFamilies()->reverse() as $family) {
+            $spouse = $family->spouse($person);
+
+            // "_NMR": webtrees knows that they never married.
+            if ($spouse === null || $spouse->sex() !== 'M' || !$spouse->canShowName() || $family->facts(['_NMR'])->isNotEmpty()) {
+                continue;
+            }
+
+            $surname = (string) ($spouse->getAllNames()[$spouse->getPrimaryName()]['surn'] ?? '');
+
+            if ($surname !== '' && $surname !== Individual::NOMEN_NESCIO) {
+                return $surname;
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * @return array<string,mixed>
      */
     private function person(Individual $person): array
@@ -118,7 +149,6 @@ final class TreePresenter
         $photos   = $person->facts(['OBJE'], false, null, true)->count();
         $birth    = $person->getBirthDate();
         $death    = $person->getDeathDate();
-        $places   = explode(', ', $person->getBirthPlace()->gedcomName());
         $sourced  = $person->facts(['SOUR'], false, null, true)->isNotEmpty()
             || $page->events()->contains(static fn ($fact): bool => preg_match('/\n2 SOUR /', $fact->gedcom()) === 1);
 
@@ -127,11 +157,11 @@ final class TreePresenter
             'name'    => $name,
             'first'   => $first,
             'surname' => ($names['surn'] ?? '') === Individual::NOMEN_NESCIO ? '' : (string) ($names['surn'] ?? ''),
+            'married' => self::marriedName($person),
             'sex'     => $person->sex(),
             'birth'   => $birth->isOK() ? $birth->gregorianYear() : 0,
             'death'   => $death->isOK() ? $death->gregorianYear() : 0,
             'life'    => self::plain($page->lifespan()),
-            'origin'  => trim((string) array_pop($places)),
             'photos'  => $photos,
             'story'   => $person->facts(['NOTE'], false, null, true)->isNotEmpty(),
             'image'   => $portrait === null ? '' : html_entity_decode($page->portraitUrl(216, 186), ENT_QUOTES | ENT_HTML5),

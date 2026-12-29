@@ -8,9 +8,9 @@ use Bonsai\Http\PhotoAction;
 use Bonsai\Http\PhotoPage;
 use Bonsai\Http\PhotosPage;
 use Bonsai\Http\PhotoUpload;
+use Bonsai\Http\PlaceSuggestions;
 use Bonsai\Photo;
 use Bonsai\Style;
-use Fisharebest\Webtrees\Http\RequestHandlers\AutoCompletePlace;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Tree;
 use Illuminate\Support\Collection;
@@ -29,10 +29,12 @@ use Illuminate\Support\Collection;
 $settings = [
     'action'  => route(PhotoAction::class, ['tree' => $tree->name(), 'xref' => 'XREF']),
     'maxSize' => $max_size,
-    'places'  => route(AutoCompletePlace::class, ['tree' => $tree->name()]),
+    'places'  => route(PlaceSuggestions::class, ['tree' => $tree->name()]),
     'token'   => csrf_token(),
     'upload'  => route(PhotoUpload::class, ['tree' => $tree->name()]),
     'text'    => [
+        'newPlace'  => I18N::translate('New place'),
+        'usePlace'  => I18N::translate('Use “%s”', '{place}'),
         'again'     => I18N::translate('Try again'),
         'anyway'    => I18N::translate('Keep both'),
         'newBetter' => I18N::translate('The new one is better.'),
@@ -135,6 +137,7 @@ foreach ($photos as $photo) {
             <?= view($module->name() . '::date', ['value' => '']) ?>
             <label><?= I18N::translate('Place') ?> <input type="text" name="place" list="bonsai-places" autocomplete="off"></label>
             <datalist id="bonsai-places"></datalist>
+            <p class="bonsai-new-place" id="bonsai-new-place" role="status" hidden></p>
             <button type="submit" class="bonsai-button"><?= I18N::translate('Apply to these photos') ?></button>
             <?php if ($can_upload) : ?>
                 <button type="button" class="bonsai-button bonsai-button-light" data-turn="270">↺ <?= I18N::translate('Rotate left') ?></button>

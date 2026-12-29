@@ -12,6 +12,7 @@ use Bonsai\Http\PhotoAction;
 use Bonsai\Http\PhotoPage;
 use Bonsai\Http\PhotosPage;
 use Bonsai\Http\PhotoUpload;
+use Bonsai\Http\PlaceSuggestions;
 use Bonsai\Http\StyleAction;
 use Bonsai\Http\TreeData;
 use Bonsai\Http\TreePage;
@@ -47,7 +48,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.4.0';
+    public const string VERSION = '0.4.1';
 
     public function boot(): void
     {
@@ -94,6 +95,10 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
 
         // The handlers check each record; this only turns away the users who can edit nothing.
         $editors_only = ['middleware' => [AuthEditor::class]];
+
+        $routes
+            ->get(PlaceSuggestions::class, '/tree/{tree}/bonsai/places', new PlaceSuggestions($this))
+            ->extras($editors_only);
 
         $routes
             ->get(DuplicatesPage::class, '/tree/{tree}/bonsai/duplicates', new DuplicatesPage($this))

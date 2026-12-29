@@ -48,8 +48,8 @@ class Browser:
         except urllib.error.HTTPError as error:
             return error.code, error.read().decode("utf-8", "replace"), error.url
 
-    def get(self, route):
-        return self.request(base + urllib.parse.quote(route, safe=""))
+    def get(self, route, **values):
+        return self.request(base + urllib.parse.quote(route, safe="") + "".join(f"&{name}={urllib.parse.quote(value)}" for name, value in values.items()))
 
     def post(self, route, values, file=None):
         """Sends a form like the pages do. The file is a (name, contents) pair."""
@@ -110,7 +110,7 @@ try:
     check("member: tree page opens", status == 200 and 'id="bonsai-tree"' in page)
     data = json.loads(member.get("/tree/demo/bonsai/data")[1])
     people = {person["id"]: person for person in data["people"]}
-    check("member: tree data", people["I1"]["birth"] == 1901 and people["I1"]["origin"] == "Norway" and people["I1"]["sex"] == "F" and people["I1"]["photos"] == 1 and "photo" in people["I2"]["missing"])
+    check("member: tree data", people["I1"]["birth"] == 1901 and people["I1"]["surname"] == "Applegate" and people["I1"]["married"] == "Lindqvist" and "married" not in people["I2"] and people["I1"]["sex"] == "F" and people["I1"]["photos"] == 1 and "photo" in people["I2"]["missing"])
     names = [[data["people"][i]["id"] for i in family["partners"] + family["children"]] for family in data["families"]]
     check("member: family links", ["I2", "I1", "I4"] in names and ["I5", "I1"] in names)
     check("member: confidential person only has a name in the tree", set(people.get("I3", {})) <= {"id", "name", "first", "private"})
@@ -120,7 +120,7 @@ try:
     check("visitor: no tree data", "Nora" not in visitor.get("/tree/demo/bonsai/data")[1] and "Nora" not in visitor.get("/tree/demo/bonsai/panel/I1")[1])
     check("no role: no tree data", Browser("none").get("/tree/demo/bonsai/data")[0] == 403)
 
-    image = html.unescape(re.search(r'<img src="([^"]+)" width="480"', member.person("I1")[1]).group(1))
+    image = html.unescape(re.search(r'<img src="([^"]+)" style="object-position', member.person("I1")[1]).group(1))
     with member.opener.open(image) as response:
         check("member: photo is served", response.headers["Content-Type"].startswith("image/") and len(response.read()) > 1000)
 
@@ -207,6 +207,25 @@ try:
     check("label: the event first", label().startswith("Marriage · "))
     code = manager.post("/tree/demo/bonsai/photos", {}, ("IMG_4048.jpg", other + b"1"))[1]["xref"]
     check("label: a name without meaning is not shown", re.search(rf'data-xref="{code}".*?<strong>Photo to describe</strong>', manager.get("/tree/demo/bonsai/photos")[1], re.S))
+
+    # The main photo of a person who already has another one.
+    change(manager, photo, action="face", person="I1", box="40.00 10.00 12.00 16.00")
+    state = lambda: next(face for face in change(manager, photo, action="details")[1]["faces"] if face["id"] == "I1")
+    check("portrait: a new photo is not the main one", state()["portrait"] is False)
+    check("portrait: the photo of a person is cut around the face", 'object-position: 46.0% 18.0%' in manager.person("I1")[1])
+    change(manager, photo, action="portrait", person="I1")
+    check("portrait: chosen, and centered on the face", state()["portrait"] is True and "bonsai-crop" in manager.person("I1")[1] and "Nora in her garden" in manager.person("I1")[1])
+    check("portrait: only for somebody on the photo", change(manager, "M3", action="portrait", person="I1")[0] == 400)
+
+    # Places: those of the events, and those written on the photos.
+    change(manager, photo, action="details", place="Riverside Mill, Porto, Portugal")
+    places = lambda browser, **values: json.loads(browser.get("/tree/demo/bonsai/places", **values)[1] or "null")
+    check("places: suggested from the events", any("Dublin" in place["value"] for place in places(manager, query="dub")))
+    check("places: suggested from the photos", places(manager, query="riverside") == [{"value": "Riverside Mill, Porto, Portugal"}])
+    check("places: known, new, or nearly the same", places(manager, query="Riverside Mill,Porto,Portugal", check="1") == {"known": True, "close": ""}
+          and places(manager, query="Atlantis", check="1") == {"known": False, "close": ""}
+          and places(manager, query="Riversíde Mil, Porto, Portugal", check="1") == {"known": False, "close": "Riverside Mill, Porto, Portugal"})
+    check("places: not for a member without edit rights", member.get("/tree/demo/bonsai/places", query="dub")[0] == 403)
 
     # Duplicates: two versions of one photo, each with something that the other does not know.
     first = manager.post("/tree/demo/bonsai/photos", {}, ("version-a.jpg", other + b"2"))[1]["xref"]

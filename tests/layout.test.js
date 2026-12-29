@@ -172,6 +172,21 @@ test('photos that look the same', () => {
     assert.ok(image(bars(1)).sharpness > image(bars(8)).sharpness * 1.5, 'sharp edges');
 });
 
+test('one color for each family name', () => {
+    const { rankNames, assignColors } = require('../resources/js/names.js').BonsaiNames;
+    const nameOf = (person) => person.surname;
+    const people = ['Oak', 'Oak', 'Oak', 'Elm', 'ELM', 'Ash', '', 'Fir'].map((surname, id) => ({ surname, near: id === 7 }));
+    assert.deepStrictEqual(rankNames(people[5], people, nameOf), ['ash', 'fir', 'oak', 'elm']);
+    assert.deepStrictEqual(rankNames(people[6], [], nameOf), []);
+    const colors = new Map();
+    assert.ok(assignColors(colors, ['ash', 'oak', 'elm', 'fir'], ['red', 'green', 'blue']));
+    assert.deepStrictEqual([...colors], [['ash', 'red'], ['oak', 'green'], ['elm', 'blue']]);
+    assert.ok(!assignColors(colors, ['elm', 'ash'], ['red', 'green', 'blue']), 'nothing new');
+    assignColors(colors, ['fir', 'elm', 'ash'], ['red', 'green', 'blue']);
+    assert.strictEqual(colors.get('fir'), 'green', 'the name that is not needed leaves its color');
+    assert.strictEqual(colors.get('ash'), 'red');
+});
+
 test('large trees', () => {
     [400, 10000].forEach((size) => {
         const { people, families } = randomTree(size);

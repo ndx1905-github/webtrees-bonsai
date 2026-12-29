@@ -80,6 +80,10 @@ final class PhotoAction implements RequestHandlerInterface
                 }
                 break;
 
+            case 'portrait':
+                $editor->setPortrait($media, $body->string('person'));
+                break;
+
             case 'event':
                 $editor->linkEvent($media, $body->string('event'), $body->boolean('linked', false));
                 break;

@@ -16,6 +16,9 @@ use Fisharebest\Webtrees\Services\LinkedRecordService;
 use Illuminate\Support\Collection;
 
 use function array_map;
+use function array_sum;
+use function array_values;
+use function count;
 use function explode;
 use function floatval;
 use function html_entity_decode;
@@ -315,6 +318,28 @@ final class Photo
         $box = array_map(floatval(...), explode(' ', $text));
 
         return $box[2] >= 0.5 && $box[3] >= 0.5 && $box[0] + $box[2] <= 100.1 && $box[1] + $box[3] <= 100.1 ? $box : null;
+    }
+
+    /**
+     * Where to look when the image has to be cut: the face of this person, or everybody who is framed.
+     *
+     * @return string Position for the "object-position" property of CSS
+     */
+    public function focus(Individual $person): string
+    {
+        $link  = self::link($person, $this->media);
+        $own   = $link === null ? null : self::boxOf($link);
+        $boxes = $own !== null ? [$own] : [...$this->people()->pluck('box')->filter()->all(), ...array_values($this->unknownFaces())];
+
+        if ($boxes === []) {
+            // Heads are rarely at the bottom.
+            return '50% 25%';
+        }
+
+        $x = array_sum(array_map(static fn (array $box): float => $box[0] + $box[2] / 2, $boxes)) / count($boxes);
+        $y = array_sum(array_map(static fn (array $box): float => $box[1] + $box[3] / 2, $boxes)) / count($boxes);
+
+        return sprintf('%.1F%% %.1F%%', $x, $y);
     }
 
     /**

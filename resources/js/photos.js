@@ -42,7 +42,7 @@
 
     if (together) {
         document.getElementById('bonsai-grid').addEventListener('change', () => select());
-        suggestPlaces(together.elements.place, document.getElementById('bonsai-places'), settings.places);
+        suggestPlaces(together.elements.place, document.getElementById('bonsai-places'), settings.places, text);
 
         together.addEventListener('reset', () => {
             cards.forEach((card) => { card.querySelector('input').checked = false; });
