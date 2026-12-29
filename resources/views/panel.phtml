@@ -6,6 +6,7 @@ use Bonsai\BonsaiModule;
 use Bonsai\Http\PersonPage;
 use Bonsai\Http\PhotoPage;
 use Bonsai\PersonPresenter;
+use Bonsai\Photo;
 use Fisharebest\Webtrees\I18N;
 
 /**
@@ -38,7 +39,7 @@ $events     = $page->events()->filter(static fn ($fact): bool => $fact->date()->
 <?php if ($photos->isNotEmpty()) : ?>
     <div class="bonsai-photos">
         <?php foreach ($photos->take(3) as $photo) : ?>
-            <a class="bonsai-print" href="<?= e(PhotoPage::url($photo->media())) ?>"><img src="<?= e($photo->imageUrl(240, 180, 'crop')) ?>" width="240" height="180" alt="<?= e(strip_tags($photo->media()->fullName())) ?>"></a>
+            <a class="bonsai-print" href="<?= e(PhotoPage::url($photo->media())) ?>"><img src="<?= e($photo->imageUrl(240, 180, 'crop')) ?>" width="240" height="180" alt="<?= e((new Photo($photo->media()))->label()) ?>"></a>
         <?php endforeach ?>
     </div>
 <?php endif ?>

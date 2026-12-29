@@ -45,7 +45,7 @@ final class PhotosPage implements RequestHandlerInterface
         return $this->viewResponse($this->module->name() . '::photos', [
             'can_edit'   => Auth::isEditor($tree, $user),
             'can_upload' => Auth::canUploadMedia($tree, $user),
-            'counts'     => $library->peopleCounts(),
+            'links'      => $library->links(),
             'max_size'   => min($php->postMaxSize(), $php->uploadMaxFilesize()),
             'module'     => $this->module,
             'photos'     => $library->photos(),

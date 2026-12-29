@@ -20,6 +20,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.3.3: the chosen person's brothers and sisters, and their children, stand from the oldest to the youngest, each with their partner on the right, then the children of the other marriages. The family of a partner moves to the nearest end.
 - 0.3.4: the children of a partner count as children and stand below their parent; ancestors in direct line stand above each other; the legend is back with the family names of the grandparents; no marker for a photo that is already on the card.
 - 0.3.5: the family of a partner stands on the side that gives the shortest lines, below their parents, and rows change order when lines cross less. The years on the left are those of the people on the screen, close relatives first. Distant lines without anybody on the screen are not drawn.
+- 0.3.6: a photo without a title is named after its event, its people or its place. Nothing is written: the name follows the changes. File names are never changed.
 
 ## Good to know
 

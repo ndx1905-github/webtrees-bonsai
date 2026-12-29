@@ -43,6 +43,7 @@ final class PhotoPresenter
         }
 
         return [
+            'label'      => $this->photo->label(),
             'faces'      => $faces,
             'events'     => $this->events(),
             'transcript' => $this->photo->transcript(),

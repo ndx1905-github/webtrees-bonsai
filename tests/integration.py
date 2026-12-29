@@ -193,6 +193,20 @@ try:
     check("event: detached", not [event for event in events if event["linked"]])
     check("event: a confidential person is not reachable for an editor", change(editor, photo, action="face", person="I3")[0] in (403, 404) or "person%2FI3" in editor.person("I1")[1])
 
+    # Names of the photos without a title.
+    change(manager, photo, action="details", title="")
+    label = lambda: re.search(rf'data-xref="{photo}".*?<strong>(.*?)</strong>', manager.get("/tree/demo/bonsai/photos")[1], re.S).group(1)
+    check("label: the person", label() == "Otto Lindqvist")
+    change(manager, photo, action="face", person="I4")
+    check("label: two people", label() in ("Otto Lindqvist and Iris Lindqvist", "Iris Lindqvist and Otto Lindqvist"))
+    check("label: also on the pages of the photo and of the person", "Otto Lindqvist" in manager.get(f"/tree/demo/bonsai/photo/{photo}")[1].split("<h1>")[1].split("</h1>")[0] and f"{label()}</figcaption>" in manager.person("I4")[1])
+    events = change(manager, photo, action="transcript", transcript=text)[1]["events"]
+    marriage = next(event for event in events if "Dublin" in event["place"])
+    change(manager, photo, action="event", event=marriage["id"], linked="1")
+    check("label: the event first", label().startswith("Marriage · "))
+    code = manager.post("/tree/demo/bonsai/photos", {}, ("IMG_4048.jpg", other + b"1"))[1]["xref"]
+    check("label: a name without meaning is not shown", re.search(rf'data-xref="{code}".*?<strong>Photo to describe</strong>', manager.get("/tree/demo/bonsai/photos")[1], re.S))
+
     # An editor whose changes wait for approval.
     status, answer = change(editor, "M2", action="face", person="I4", box="40.00 20.00 12.00 16.00")
     check("approval: the editor sees the change", status == 200 and [face["id"] for face in answer["faces"]] == ["I4"])

@@ -128,4 +128,7 @@ return [
     'You can also drop files anywhere on this page. A file named like a photo with “_back” or “_b” at the end becomes its back.' => 'Vous pouvez aussi déposer des fichiers n’importe où sur cette page. Un fichier qui porte le nom d’une photo suivi de « _verso », « _back » ou « _b » devient son verso.',
     "%s person\x00%s people"         => "%s personne\x00%s personnes",
     "%s face to name\x00%s faces to name" => "%s visage à identifier\x00%s visages à identifier",
+    'Photo to describe' => 'Photo à décrire',
+    '%1$s and %2$s' => '%1$s et %2$s',
+    '%1$s and %2$s others' => '%1$s et %2$s autres',
 ];

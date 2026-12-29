@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Bonsai;
 
 use Fisharebest\Webtrees\DB;
+use Fisharebest\Webtrees\Fact;
 use Fisharebest\Webtrees\Gedcom;
+use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Media;
 use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Tree;
@@ -15,6 +17,8 @@ use function array_search;
 use function count;
 use function preg_match_all;
 use function strlen;
+
+use const PREG_SET_ORDER;
 
 /**
  * All the photos of a tree that the current user may see, the newest first.
@@ -56,48 +60,50 @@ final class PhotoLibrary
     }
 
     /**
-     * How many people are named on each photo.
+     * The people named on each photo and the events that it illustrates, by media identifier.
      *
-     * @return array<string,int>
+     * One pass over the records that use photos: much faster than one search for each photo.
+     *
+     * @return array<string,array{people:Collection<int,Individual>,events:Collection<int,Fact>}>
      */
-    public function peopleCounts(): array
+    public function links(): array
     {
-        $links = [];
-
-        $rows = DB::table('link')
-            ->join('individuals', static function ($join): void {
-                $join->on('i_file', '=', 'l_file')->on('i_id', '=', 'l_from');
-            })
+        $xrefs = DB::table('link')
             ->where('l_file', '=', $this->tree->id())
             ->where('l_type', '=', 'OBJE')
-            ->get(['l_from', 'l_to', 'i_gedcom']);
+            ->pluck('l_from');
 
-        foreach ($rows as $row) {
-            $links[$row->l_from] ??= $row->i_gedcom;
-        }
-
-        // Changes that wait for approval replace the record.
-        $changes = DB::table('change')
+        // Records with changes that wait for approval.
+        $changed = DB::table('change')
             ->where('gedcom_id', '=', $this->tree->id())
             ->where('status', '=', 'pending')
-            ->orderBy('change_id')
-            ->get(['xref', 'new_gedcom']);
+            ->pluck('xref');
 
-        foreach ($changes as $change) {
-            $links[$change->xref] = $change->new_gedcom;
-        }
+        $links = [];
 
-        $counts = [];
+        foreach ($xrefs->concat($changed)->unique() as $xref) {
+            $record = Registry::individualFactory()->make($xref, $this->tree) ?? Registry::familyFactory()->make($xref, $this->tree);
 
-        foreach ($links as $gedcom) {
-            if (preg_match_all('/\n1 OBJE @(' . Gedcom::REGEX_XREF . ')@/', $gedcom, $matches) > 0) {
-                foreach ($matches[1] as $xref) {
-                    $counts[$xref] = ($counts[$xref] ?? 0) + 1;
+            if ($record === null || !$record->canShow() || $record->isPendingDeletion()) {
+                continue;
+            }
+
+            foreach ($record->facts([], false, null, true) as $fact) {
+                preg_match_all('/(?:^|\n)([12]) OBJE @(' . Gedcom::REGEX_XREF . ')@/', $fact->gedcom(), $matches, PREG_SET_ORDER);
+
+                foreach ($matches as [, $level, $photo]) {
+                    $links[$photo] ??= ['people' => new Collection(), 'events' => new Collection()];
+
+                    if ($level === '2') {
+                        $links[$photo]['events']->push($fact);
+                    } elseif ($record instanceof Individual) {
+                        $links[$photo]['people']->push($record);
+                    }
                 }
             }
         }
 
-        return $counts;
+        return $links;
     }
 
     private function photo(string $xref): Photo|null

@@ -17,7 +17,7 @@ use Illuminate\Support\Collection;
 /**
  * @var bool                  $can_edit
  * @var bool                  $can_upload
- * @var array<string,int>     $counts
+ * @var array<string,array>   $links
  * @var int                   $max_size
  * @var BonsaiModule          $module
  * @var Collection<int,Photo> $photos
@@ -57,11 +57,11 @@ $faces   = 0;
 $cards   = [];
 
 foreach ($photos as $photo) {
-    $people  = $counts[$photo->media->xref()] ?? 0;
+    $people  = isset($links[$photo->media->xref()]) ? $links[$photo->media->xref()]['people']->count() : 0;
     $unknown = count($photo->unknownFaces());
     $unnamed += $people === 0 ? 1 : 0;
     $faces   += $unknown > 0 ? 1 : 0;
-    $cards[] = [$photo, $people, $unknown];
+    $cards[] = [$photo, $people, $unknown, $photo->label($links[$photo->media->xref()]['people'] ?? new Collection(), $links[$photo->media->xref()]['events'] ?? new Collection())];
 }
 
 ?>
@@ -99,16 +99,16 @@ foreach ($photos as $photo) {
     <?php endif ?>
 
     <ul class="bonsai-grid" id="bonsai-grid">
-        <?php foreach ($cards as [$photo, $people, $unknown]) : ?>
+        <?php foreach ($cards as [$photo, $people, $unknown, $label]) : ?>
             <li data-xref="<?= e($photo->media->xref()) ?>" data-people="<?= $people ?>" data-unknown="<?= $unknown ?>">
                 <a class="bonsai-print" href="<?= e(PhotoPage::url($photo->media)) ?>">
                     <img src="<?= e($photo->front()->imageUrl(480, 480, 'contain')) ?>" loading="lazy" alt="">
-                    <strong><?= e($photo->label()) ?></strong>
+                    <strong><?= e($label) ?></strong>
                     <span data-date><?= $photo->date()->isOK() ? $photo->date()->display() : '' ?></span>
                     <span><?= $people === 0 && $unknown === 0 ? I18N::translate('Nobody named') : implode(' · ', array_filter([$people === 0 ? '' : I18N::plural('%s person', '%s people', $people, I18N::number($people)), $unknown === 0 ? '' : I18N::plural('%s face to name', '%s faces to name', $unknown, I18N::number($unknown))])) ?></span>
                 </a>
                 <?php if ($can_edit) : ?>
-                    <label class="bonsai-pick"><input type="checkbox"><span class="bonsai-hidden"><?= I18N::translate('Select %s', e($photo->label())) ?></span></label>
+                    <label class="bonsai-pick"><input type="checkbox"><span class="bonsai-hidden"><?= I18N::translate('Select %s', e($label)) ?></span></label>
                 <?php endif ?>
             </li>
         <?php endforeach ?>

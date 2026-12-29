@@ -7,6 +7,7 @@ namespace Bonsai;
 use Fisharebest\Webtrees\Date;
 use Fisharebest\Webtrees\Fact;
 use Fisharebest\Webtrees\Family;
+use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Media;
 use Fisharebest\Webtrees\MediaFile;
@@ -17,6 +18,7 @@ use Illuminate\Support\Collection;
 use function array_map;
 use function explode;
 use function floatval;
+use function html_entity_decode;
 use function max;
 use function min;
 use function pathinfo;
@@ -24,7 +26,12 @@ use function preg_match;
 use function preg_replace;
 use function sprintf;
 use function str_contains;
+use function str_replace;
+use function strip_tags;
+use function trim;
 
+use const ENT_HTML5;
+use const ENT_QUOTES;
 use const PATHINFO_FILENAME;
 
 /**
@@ -88,11 +95,75 @@ final class Photo
     }
 
     /**
-     * The title, or the name of the file, without folder and extension.
+     * The title or, when nobody has given one, a short description: event, people, place, or name of the file.
+     *
+     * @param Collection<int,Individual>|null $people Known people and events, to spare a search
+     * @param Collection<int,Fact>|null       $events
      */
-    public function label(): string
+    public function label(Collection|null $people = null, Collection|null $events = null): string
     {
-        return $this->title() !== '' ? $this->title() : pathinfo((string) $this->front()?->filename(), PATHINFO_FILENAME);
+        if ($this->title() !== '') {
+            return $this->title();
+        }
+
+        $event = ($events ?? $this->events())->first();
+
+        if ($event instanceof Fact) {
+            $record = $event->record();
+            $others = $record instanceof Family ? $record->spouses() : new Collection([$record]);
+
+            return self::plain($event->label()) . ' · ' . self::names($others);
+        }
+
+        $people ??= $this->people()->pluck('person');
+
+        if ($people->isNotEmpty()) {
+            return self::names($people);
+        }
+
+        if ($this->place()->gedcomName() !== '') {
+            return self::plain($this->place()->shortName());
+        }
+
+        // Cameras, phones and webtrees give names that mean nothing: "IMG_4048", or a long code.
+        $file = pathinfo((string) $this->front()?->filename(), PATHINFO_FILENAME);
+        $code = preg_match('/^(img|image|dsc[nf]?|pxl|scan|photo|picture|mvi|received|fb|whatsapp|screenshot|capture|p)?(?:[a-f\d]{16,}|[\W_\d]|img|image|at|am|pm|wa)*+$/i', $file) === 1;
+
+        return $code ? I18N::translate('Photo to describe') : (string) preg_replace('/[_-]+/', ' ', $file);
+    }
+
+    /**
+     * @param Collection<int,Individual> $people
+     */
+    private static function names(Collection $people): string
+    {
+        $people = $people->filter(static fn (Individual $person): bool => $person->canShowName())->values();
+        $full   = $people->map(static fn (Individual $person): string => self::plain($person->fullName()));
+
+        if ($people->count() <= 1) {
+            return (string) $full->first();
+        }
+
+        if ($people->count() === 2) {
+            return I18N::translate('%1$s and %2$s', $full[0], $full[1]);
+        }
+
+        $first = $people->map(static function (Individual $person, int $index) use ($full): string {
+            $given = (string) ($person->getAllNames()[$person->getPrimaryName()]['givn'] ?? '');
+
+            return $given === '' || $given === Individual::PRAENOMEN_NESCIO ? $full[$index] : explode(' ', str_replace('*', '', $given))[0];
+        });
+
+        if ($people->count() <= 4) {
+            return I18N::translate('%1$s and %2$s', $first->slice(0, -1)->implode(', '), $first->last());
+        }
+
+        return I18N::translate('%1$s and %2$s others', $first->take(3)->implode(', '), I18N::number($people->count() - 3));
+    }
+
+    private static function plain(string $html): string
+    {
+        return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
     }
 
     public function gedcomDate(): string

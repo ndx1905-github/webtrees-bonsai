@@ -6,6 +6,7 @@ use Bonsai\Http\PersonPage;
 use Bonsai\Http\PhotoPage;
 use Bonsai\BonsaiModule;
 use Bonsai\PersonPresenter;
+use Bonsai\Photo;
 use Bonsai\Reliability;
 use Bonsai\Style;
 use Fisharebest\Webtrees\I18N;
@@ -82,9 +83,9 @@ $places     = $page->places();
                     <?php foreach ($photos as $photo) : ?>
                         <figure class="bonsai-print">
                             <a href="<?= e(PhotoPage::url($photo->media())) ?>">
-                                <img src="<?= e($photo->imageUrl(480, 360, 'crop')) ?>" width="480" height="360" loading="lazy" alt="<?= e(strip_tags($photo->media()->fullName())) ?>">
+                                <img src="<?= e($photo->imageUrl(480, 360, 'crop')) ?>" width="480" height="360" loading="lazy" alt="<?= e((new Photo($photo->media()))->label()) ?>">
                             </a>
-                            <figcaption><?= $photo->media()->fullName() ?></figcaption>
+                            <figcaption><?= e((new Photo($photo->media()))->label()) ?></figcaption>
                         </figure>
                     <?php endforeach ?>
                 </div>

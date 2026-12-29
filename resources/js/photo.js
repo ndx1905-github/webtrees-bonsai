@@ -35,6 +35,7 @@
 
         return work.then((data) => {
             state.data = data;
+            page.querySelector('h1').textContent = data.label;
             say(text.saved);
 
             return true;
