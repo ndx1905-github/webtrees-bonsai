@@ -97,6 +97,21 @@ test('the close relatives of the chosen person are gathered', () => {
     });
 });
 
+test('parents stand next to each other, and their children side by side', () => {
+    // 0 and 1 are the parents of the chosen person, 4. 0 also married 2 and 3. 1 and 0 both have brothers or sisters.
+    const people = Array.from({ length: 24 }, (_, id) => ({ birth: id < 4 ? 1899 : 1920 + id }));
+    const families = [
+        { partners: [0, 2], children: [7] }, { partners: [0, 3], children: [] }, { partners: [0, 1], children: [4, 5, 6] },
+        { partners: [8, 9], children: [0, 10, 11] }, { partners: [12, 13], children: [1, 14] },
+        { partners: [5, 15], children: [16, 17, 18, 19] }, { partners: [4, 20], children: [21] }, { partners: [22, 23], children: [20] },
+    ];
+    const { positions, rows } = layout(people, families, 4);
+    assert.strictEqual(Math.abs(positions[0].x - positions[1].x), 150);
+    const row = rows[positions[4].level].members;
+    row.slice(1).forEach((id, index) => assert.ok(positions[id].x - positions[row[index]].x < 200));
+    assert.ok((positions[0].x - positions[1].x) * (positions[10].x - positions[14].x) > 0, 'each parent on the side of their siblings');
+});
+
 test('unusual data', () => {
     checkTree([{ birth: 0 }], []);
     checkTree([{}, {}, {}], [{ partners: [], children: [0, 1] }]);
