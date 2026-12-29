@@ -6,6 +6,7 @@ namespace Bonsai;
 
 use Fisharebest\Webtrees\DB;
 use Fisharebest\Webtrees\Fact;
+use Fisharebest\Webtrees\Family;
 use Fisharebest\Webtrees\Gedcom;
 use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Media;
@@ -60,11 +61,11 @@ final class PhotoLibrary
     }
 
     /**
-     * The people named on each photo and the events that it illustrates, by media identifier.
+     * The people named on each photo, the events that it illustrates and its families, by media identifier.
      *
      * One pass over the records that use photos: much faster than one search for each photo.
      *
-     * @return array<string,array{people:Collection<int,Individual>,events:Collection<int,Fact>}>
+     * @return array<string,array{people:Collection<int,Individual>,events:Collection<int,Fact>,families:Collection<int,Family>}>
      */
     public function links(): array
     {
@@ -92,12 +93,14 @@ final class PhotoLibrary
                 preg_match_all('/(?:^|\n)([12]) OBJE @(' . Gedcom::REGEX_XREF . ')@/', $fact->gedcom(), $matches, PREG_SET_ORDER);
 
                 foreach ($matches as [, $level, $photo]) {
-                    $links[$photo] ??= ['people' => new Collection(), 'events' => new Collection()];
+                    $links[$photo] ??= ['people' => new Collection(), 'events' => new Collection(), 'families' => new Collection()];
 
                     if ($level === '2') {
                         $links[$photo]['events']->push($fact);
                     } elseif ($record instanceof Individual) {
                         $links[$photo]['people']->push($record);
+                    } else {
+                        $links[$photo]['families']->push($record);
                     }
                 }
             }

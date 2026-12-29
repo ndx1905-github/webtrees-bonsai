@@ -194,6 +194,7 @@ try:
     check("event: a confidential person is not reachable for an editor", change(editor, photo, action="face", person="I3")[0] in (403, 404) or "person%2FI3" in editor.person("I1")[1])
 
     # Names of the photos without a title.
+    check("label: the family", "<strong>Family of Edmund Applegate</strong>" in manager.get("/tree/demo/bonsai/photos")[1] and "<h1>Family of Edmund Applegate</h1>" in manager.get("/tree/demo/bonsai/photo/M3")[1])
     change(manager, photo, action="details", title="")
     label = lambda: re.search(rf'data-xref="{photo}".*?<strong>(.*?)</strong>', manager.get("/tree/demo/bonsai/photos")[1], re.S).group(1)
     check("label: the person", label() == "Otto Lindqvist")

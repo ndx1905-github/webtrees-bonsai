@@ -61,7 +61,7 @@ foreach ($photos as $photo) {
     $unknown = count($photo->unknownFaces());
     $unnamed += $people === 0 ? 1 : 0;
     $faces   += $unknown > 0 ? 1 : 0;
-    $cards[] = [$photo, $people, $unknown, $photo->label($links[$photo->media->xref()]['people'] ?? new Collection(), $links[$photo->media->xref()]['events'] ?? new Collection())];
+    $cards[] = [$photo, $people, $unknown, $photo->label($links[$photo->media->xref()] ?? ['people' => new Collection(), 'events' => new Collection(), 'families' => new Collection()])];
 }
 
 ?>

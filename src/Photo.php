@@ -95,18 +95,18 @@ final class Photo
     }
 
     /**
-     * The title or, when nobody has given one, a short description: event, people, place, or name of the file.
+     * The title or, when nobody has given one, a short description: event, people, family, place, or name of the file.
      *
-     * @param Collection<int,Individual>|null $people Known people and events, to spare a search
-     * @param Collection<int,Fact>|null       $events
+     * @param array{people:Collection<int,Individual>,events:Collection<int,Fact>,families:Collection<int,Family>}|null $links Known links, to spare a search
      */
-    public function label(Collection|null $people = null, Collection|null $events = null): string
+    public function label(array|null $links = null): string
     {
         if ($this->title() !== '') {
             return $this->title();
         }
 
-        $event = ($events ?? $this->events())->first();
+        $links ??= ['people' => $this->people()->pluck('person'), 'events' => $this->events(), 'families' => $this->families()];
+        $event = $links['events']->first();
 
         if ($event instanceof Fact) {
             $record = $event->record();
@@ -115,10 +115,14 @@ final class Photo
             return self::plain($event->label()) . ' · ' . self::names($others);
         }
 
-        $people ??= $this->people()->pluck('person');
+        if ($links['people']->isNotEmpty()) {
+            return self::names($links['people']);
+        }
 
-        if ($people->isNotEmpty()) {
-            return self::names($people);
+        $family = $links['families']->first();
+
+        if ($family instanceof Family) {
+            return I18N::translate('Family of %s', self::names($family->spouses()));
         }
 
         if ($this->place()->gedcomName() !== '') {
@@ -227,6 +231,19 @@ final class Photo
         return $this->records()
             ->flatMap(static fn (Individual|Family $record): Collection => $record->facts([], false, null, true))
             ->filter(fn (Fact $fact): bool => str_contains($fact->gedcom() . "\n", "\n2 OBJE @" . $this->media->xref() . "@\n"))
+            ->values();
+    }
+
+    /**
+     * Families that use this photo, without a particular event.
+     *
+     * @return Collection<int,Family>
+     */
+    public function families(): Collection
+    {
+        return $this->records()
+            ->filter(fn ($record): bool => $record instanceof Family && $record->facts(['OBJE'], false, null, true)
+                ->contains(fn (Fact $fact): bool => $fact->value() === '@' . $this->media->xref() . '@'))
             ->values();
     }
 
