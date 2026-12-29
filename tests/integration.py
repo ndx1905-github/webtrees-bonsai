@@ -29,9 +29,9 @@ class Browser:
         jar = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
         self.opener = urllib.request.build_opener(jar)
         self.opener.addheaders = [("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")]
+        self.get("/tree/demo")  # webtrees first sets a cookie, to tell browsers from robots.
         if user:
             _, page, _ = self.get("/login/demo")
-            form = re.search(r'<form[^>]*wt-page-options-login.*?</form>', page, re.S)
             self.request(base + "/login/demo", {"_csrf": self.token(page), "username": user, "password": password, "url": base})
 
     @staticmethod
@@ -79,9 +79,12 @@ try:
     check("member: page opens", status == 200 and "Nora" in page)
     check("member: story, places, photos, sources", all(text in page for text in ("suitcase full of seeds", "Bergen", "Nora in her garden", "Wedding day", "Parish register")))
     check("member: reliability", "Documented" in page and "To be confirmed" in page and "No source" in page)
+    check("member: periods keep both years", "1925–1960" in page)
     check("member: relatives", "Edmund" in page and "Otto" in page and "Iris" in page)
     check("member: confidential event is absent", "Secret mission" not in page and "1931" not in page)
-    check("member: confidential person is absent", "Hidden" not in page)
+    check("member: family with a confidential member is absent", "Reykjavik" not in page)
+    classic = member.get("/tree/demo/individual/I1")[1]
+    check("member: confidential person has no link, and a name only if webtrees shows it", "person%2FI3" not in page and ("Hidden" not in page or "Hidden" in classic))
     check("member: HTML in the data is escaped", "<script>alert" not in page and "<img src=x" not in page)
     check("member: no third-party request", not re.findall(r'(?:src|href)="https?://(?!127\.0\.0\.1)', page))
     status, page, _ = member.person("I3")
@@ -104,7 +107,7 @@ try:
     manager = Browser("admin")
     check("style: does not change for others", 'class="bonsai bonsai-album"' in manager.person("I1")[1])
     page = manager.person("I1")[1]
-    check("manager: sees the confidential event and person", "Secret mission" in page and "Hidden" in page)
+    check("manager: sees the confidential event and person", "Secret mission" in page and "person%2FI3" in page and "Reykjavik" in page)
 finally:
     server.terminate()
 

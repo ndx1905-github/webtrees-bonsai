@@ -1,0 +1,29 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gd, intl, mbstring, pdo_sqlite, zip
+          coverage: none
+      - name: Check the PHP syntax
+        run: find . -name '*.php' -o -name '*.phtml' | xargs -n1 php -l
+      - name: Install a disposable webtrees site
+        run: tests/setup.sh "$RUNNER_TEMP/site"
+      - name: Check the access rules and the pages
+        run: python3 tests/integration.py "$RUNNER_TEMP/site"

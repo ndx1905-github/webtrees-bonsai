@@ -9,14 +9,17 @@ Never write personal data, site addresses or credentials in this file.
 - Person page: portrait, relatives, story, photos, life events, places, sources and reliability.
 - Three styles (photo album, museum, magazine), chosen by each user.
 - `tests/setup.sh`: disposable webtrees site with an invented family.
+- `tests/integration.py`: access rules for each role, escaping, photos, styles. All checks pass on webtrees 2.2.8 with PHP 8.3.
+- `.github/workflows/tests.yml`: written, not yet run on GitHub.
 
-## In progress
+## Good to know
 
-- `tests/integration.py`: checks access rules for each webtrees role. Signing in from the test does not work yet.
+- webtrees hides a family event when any member of the family is confidential. Bonsai follows this rule.
+- webtrees may show the name of a private person to members (setting "Show names of private individuals"). Bonsai then shows the name without a link or dates.
 
 ## Next
 
-1. Continuous integration on GitHub Actions.
+1. First run of the tests on GitHub Actions.
 2. Installable release (zip).
 3. Interactive tree (tree and circle views) with layers.
 4. Photos: batch import, faces, back of the photo, places and events, duplicates.

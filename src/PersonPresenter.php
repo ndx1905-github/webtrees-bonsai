@@ -135,7 +135,7 @@ final class PersonPresenter
     }
 
     /**
-     * @return array<string,array{name:string,years:array<int,int>}>
+     * @return array<string,array{name:string,years:array<int,string>}>
      */
     public function places(): array
     {
@@ -150,10 +150,14 @@ final class PersonPresenter
 
             $places[$key] ??= ['name' => $fact->place()->shortName(), 'years' => []];
 
-            $year = $fact->date()->isOK() ? $fact->date()->gregorianYear() : 0;
+            if ($fact->date()->isOK()) {
+                $first  = $fact->date()->minimumDate()->year();
+                $last   = $fact->date()->maximumDate()->year();
+                $period = $first === $last ? (string) $first : $first . '–' . $last;
 
-            if ($year !== 0 && !in_array($year, $places[$key]['years'], true)) {
-                $places[$key]['years'][] = $year;
+                if (!in_array($period, $places[$key]['years'], true)) {
+                    $places[$key]['years'][] = $period;
+                }
             }
         }
 

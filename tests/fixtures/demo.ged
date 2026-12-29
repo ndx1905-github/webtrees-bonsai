@@ -30,6 +30,7 @@
 1 OBJE @M1@
 1 FAMC @F0@
 1 FAMS @F1@
+1 FAMS @F2@
 0 @I2@ INDI
 1 NAME Otto /Lindqvist/
 1 SEX M
@@ -46,7 +47,7 @@
 2 DATE 1930
 1 DEAT
 2 DATE 1990
-1 FAMC @F1@
+1 FAMC @F2@
 0 @I4@ INDI
 1 NAME Iris /Lindqvist/
 1 SEX F
@@ -69,12 +70,17 @@
 0 @F1@ FAM
 1 HUSB @I2@
 1 WIFE @I1@
-1 CHIL @I3@
 1 CHIL @I4@
 1 MARR
 2 DATE 12 JUN 1926
 2 PLAC Dublin, Ireland
 2 OBJE @M2@
+0 @F2@ FAM
+1 WIFE @I1@
+1 CHIL @I3@
+1 EVEN
+2 TYPE Confidential family event
+2 PLAC Reykjavik, Iceland
 0 @N1@ NOTE Nora crossed half of Europe with a suitcase full of seeds.
 0 @S1@ SOUR
 1 TITL Parish register
