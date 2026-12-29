@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Bonsai;
+
+use Fisharebest\Webtrees\Fact;
+use Fisharebest\Webtrees\Family;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Individual;
+use Fisharebest\Webtrees\Media;
+use Fisharebest\Webtrees\MediaFile;
+use Fisharebest\Webtrees\Note;
+use Fisharebest\Webtrees\Registry;
+use Fisharebest\Webtrees\Source;
+use Illuminate\Support\Collection;
+
+use function array_map;
+use function in_array;
+use function preg_match;
+use function preg_match_all;
+use function trim;
+
+use const PREG_SET_ORDER;
+
+/**
+ * Prepares one person for display.
+ *
+ * Records and facts are only read through the webtrees methods that apply the privacy rules.
+ * Never read the raw GEDCOM of a whole record here: it would bypass them.
+ */
+final class PersonPresenter
+{
+    private const array PERSONAL_FACTS = [
+        'INDI:BIRT', 'INDI:CHR', 'INDI:BAPM', 'INDI:ADOP', 'INDI:BARM', 'INDI:BASM', 'INDI:CONF', 'INDI:FCOM',
+        'INDI:EDUC', 'INDI:GRAD', 'INDI:OCCU', 'INDI:RESI', 'INDI:PROP', 'INDI:CENS', 'INDI:EMIG', 'INDI:IMMI',
+        'INDI:NATU', 'INDI:ORDN', 'INDI:RETI', 'INDI:WILL', 'INDI:PROB', 'INDI:EVEN', 'INDI:FACT', 'INDI:_MILI',
+        'INDI:_MILT', 'INDI:DEAT', 'INDI:BURI', 'INDI:CREM',
+    ];
+
+    private const array FAMILY_FACTS = [
+        'FAM:ENGA', 'FAM:MARR', 'FAM:MARC', 'FAM:DIV', 'FAM:ANUL', 'FAM:RESI', 'FAM:EVEN',
+    ];
+
+    /** @var Collection<int,Fact>|null */
+    private Collection|null $events = null;
+
+    public function __construct(public readonly Individual $person)
+    {
+    }
+
+    public function portrait(): MediaFile|null
+    {
+        return $this->person->findHighlightedMediaFile();
+    }
+
+    public function occupation(): string
+    {
+        $fact = $this->person->facts(['OCCU'], true, null, true)->last();
+
+        return $fact instanceof Fact ? $fact->value() : '';
+    }
+
+    /**
+     * @return array<int,array{label:string,people:Collection<int,Individual>}>
+     */
+    public function relatives(): array
+    {
+        $parents  = new Collection();
+        $siblings = new Collection();
+        $partners = new Collection();
+        $children = new Collection();
+
+        foreach ($this->person->childFamilies() as $family) {
+            $parents  = $parents->concat($family->spouses());
+            $siblings = $siblings->concat($family->children());
+        }
+
+        foreach ($this->person->spouseFamilies() as $family) {
+            $partners->push($family->spouse($this->person));
+            $children = $children->concat($family->children());
+        }
+
+        $groups = [
+            ['label' => I18N::translate('Parents'), 'people' => $parents],
+            ['label' => I18N::translate('Siblings'), 'people' => $siblings],
+            ['label' => I18N::translate('Partners'), 'people' => $partners],
+            ['label' => I18N::translate('Children'), 'people' => $children],
+        ];
+
+        $groups = array_map(fn (array $group): array => [
+            'label'  => $group['label'],
+            'people' => $group['people']
+                ->filter()
+                ->reject(fn (Individual $relative): bool => $relative->xref() === $this->person->xref())
+                ->unique(static fn (Individual $relative): string => $relative->xref())
+                ->values(),
+        ], $groups);
+
+        return array_values(array_filter($groups, static fn (array $group): bool => $group['people']->isNotEmpty()));
+    }
+
+    /**
+     * Personal and family events, in chronological order.
+     *
+     * @return Collection<int,Fact>
+     */
+    public function events(): Collection
+    {
+        if ($this->events === null) {
+            $facts = $this->person->facts([], false, null, true)
+                ->filter(static fn (Fact $fact): bool => in_array($fact->tag(), self::PERSONAL_FACTS, true));
+
+            foreach ($this->person->spouseFamilies() as $family) {
+                $facts = $facts->concat(
+                    $family->facts([], false, null, true)
+                        ->filter(static fn (Fact $fact): bool => in_array($fact->tag(), self::FAMILY_FACTS, true))
+                );
+            }
+
+            $this->events = Fact::sortFacts($facts)->values();
+        }
+
+        return $this->events;
+    }
+
+    /**
+     * The other person of a family event, such as the partner in a marriage.
+     */
+    public function partner(Fact $fact): Individual|null
+    {
+        $family = $fact->record();
+
+        return $family instanceof Family ? $family->spouse($this->person) : null;
+    }
+
+    /**
+     * @return array<string,array{name:string,years:array<int,int>}>
+     */
+    public function places(): array
+    {
+        $places = [];
+
+        foreach ($this->events() as $fact) {
+            $key = $fact->place()->gedcomName();
+
+            if ($key === '') {
+                continue;
+            }
+
+            $places[$key] ??= ['name' => $fact->place()->shortName(), 'years' => []];
+
+            $year = $fact->date()->isOK() ? $fact->date()->gregorianYear() : 0;
+
+            if ($year !== 0 && !in_array($year, $places[$key]['years'], true)) {
+                $places[$key]['years'][] = $year;
+            }
+        }
+
+        return $places;
+    }
+
+    /**
+     * Notes attached to the person, as safe HTML.
+     *
+     * @return Collection<int,string>
+     */
+    public function stories(): Collection
+    {
+        return $this->person->facts(['NOTE'], false, null, true)
+            ->map(static function (Fact $fact): string {
+                $note = $fact->target();
+
+                if ($note instanceof Note) {
+                    return $note->canShow() ? $note->getNote() : '';
+                }
+
+                // An unresolved link is not a story.
+                return preg_match('/^@.+@$/', $fact->value()) === 1 ? '' : $fact->value();
+            })
+            ->filter(static fn (string $text): bool => trim($text) !== '')
+            ->map(fn (string $text): string => Registry::markdownFactory()->autolink($text, $this->person->tree()))
+            ->values();
+    }
+
+    /**
+     * Photos of the person and of the events of their life, without duplicates.
+     *
+     * @return Collection<int,MediaFile>
+     */
+    public function photos(): Collection
+    {
+        $media = $this->person->facts(['OBJE'], false, null, true)
+            ->map(static fn (Fact $fact) => $fact->target());
+
+        foreach ($this->events() as $fact) {
+            preg_match_all('/\n2 OBJE @([^@]+)@/', $fact->gedcom(), $matches);
+
+            foreach ($matches[1] as $xref) {
+                $media->push(Registry::mediaFactory()->make($xref, $this->person->tree()));
+            }
+        }
+
+        return $media
+            ->filter(static fn ($record): bool => $record instanceof Media && $record->canShow())
+            ->unique(static fn (Media $record): string => $record->xref())
+            ->flatMap(static fn (Media $record): Collection => $record->mediaFiles())
+            ->filter(static fn (MediaFile $file): bool => $file->isImage() && !$file->isPendingDeletion() && ($file->isExternal() || $file->fileExists()))
+            ->values();
+    }
+
+    /**
+     * @return array{reliability:Reliability,sources:array<int,Source>}
+     */
+    public function evidence(Fact $fact): array
+    {
+        $sources   = [];
+        $qualities = [];
+
+        preg_match_all('/\n2 SOUR @([^@]+)@((?:\n[3-9] .*)*)/', $fact->gedcom(), $matches, PREG_SET_ORDER);
+
+        foreach ($matches as $match) {
+            $source = Registry::sourceFactory()->make($match[1], $this->person->tree());
+
+            if ($source instanceof Source && $source->canShow()) {
+                $sources[]   = $source;
+                $qualities[] = preg_match('/\n3 QUAY ([0-3])/', $match[2], $quality) === 1 ? (int) $quality[1] : null;
+            }
+        }
+
+        return ['reliability' => Reliability::fromQualities($qualities), 'sources' => $sources];
+    }
+}

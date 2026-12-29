@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\Http\PersonPage;
+use Bonsai\Http\StyleAction;
+use Bonsai\PersonPresenter;
+use Bonsai\Reliability;
+use Bonsai\Style;
+use Fisharebest\Webtrees\Http\RequestHandlers\TreePage;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Tree;
+
+/**
+ * @var PersonPresenter $page
+ * @var Style           $style
+ * @var Tree            $tree
+ */
+
+$person     = $page->person;
+$portrait   = $page->portrait();
+$occupation = $page->occupation();
+$relatives  = $page->relatives();
+$stories    = $page->stories();
+$photos     = $page->photos();
+$events     = $page->events();
+$places     = $page->places();
+
+?>
+<header class="bonsai-header">
+    <p class="bonsai-brand"><a href="<?= e(route(TreePage::class, ['tree' => $tree->name()])) ?>"><?= e($tree->title()) ?></a></p>
+    <form class="bonsai-style" method="post" action="<?= e(route(StyleAction::class, ['tree' => $tree->name()])) ?>">
+        <?= csrf_field() ?>
+        <input type="hidden" name="url" value="<?= e(PersonPage::url($person)) ?>">
+        <label for="bonsai-style"><?= I18N::translate('Style') ?></label>
+        <select id="bonsai-style" name="style">
+            <?php foreach (Style::cases() as $case) : ?>
+                <option value="<?= e($case->value) ?>" <?= $case === $style ? 'selected' : '' ?>><?= $case->label() ?></option>
+            <?php endforeach ?>
+        </select>
+        <button type="submit"><?= I18N::translate('Apply') ?></button>
+    </form>
+</header>
+
+<main id="content" class="bonsai-person">
+    <div class="bonsai-side">
+        <section class="bonsai-card bonsai-identity">
+            <div class="bonsai-print">
+                <?php if ($portrait !== null) : ?>
+                    <?= $portrait->displayImage(420, 420, 'crop', ['class' => 'bonsai-portrait', 'alt' => strip_tags($person->fullName())]) ?>
+                <?php else : ?>
+                    <svg class="bonsai-portrait" viewBox="0 0 100 100" aria-hidden="true"><path d="M10 100C12 74 31 68 50 68s38 6 40 32z"/><ellipse cx="50" cy="42" rx="18" ry="22"/></svg>
+                <?php endif ?>
+            </div>
+            <h1><?= $person->fullName() ?></h1>
+            <p class="bonsai-lifespan"><?= $person->lifespan() ?></p>
+            <?php if ($occupation !== '') : ?>
+                <p><?= e($occupation) ?></p>
+            <?php endif ?>
+        </section>
+
+        <?php if ($relatives !== []) : ?>
+            <section class="bonsai-card">
+                <h2><?= I18N::translate('Family') ?></h2>
+                <?php foreach ($relatives as $group) : ?>
+                    <h3><?= $group['label'] ?></h3>
+                    <ul class="bonsai-list">
+                        <?php foreach ($group['people'] as $relative) : ?>
+                            <li>
+                                <?php if ($relative->canShow()) : ?>
+                                    <a href="<?= e(PersonPage::url($relative)) ?>"><?= $relative->fullName() ?></a>
+                                    <span class="bonsai-muted"><?= $relative->lifespan() ?></span>
+                                <?php else : ?>
+                                    <span><?= $relative->fullName() ?></span>
+                                <?php endif ?>
+                            </li>
+                        <?php endforeach ?>
+                    </ul>
+                <?php endforeach ?>
+            </section>
+        <?php endif ?>
+    </div>
+
+    <div class="bonsai-main">
+        <section class="bonsai-card">
+            <h2><?= I18N::translate('Story') ?></h2>
+            <?php foreach ($stories as $story) : ?>
+                <div class="bonsai-story"><?= $story ?></div>
+            <?php endforeach ?>
+            <?php if ($stories->isEmpty()) : ?>
+                <p class="bonsai-muted"><?= I18N::translate('Nobody has told this story yet.') ?></p>
+            <?php endif ?>
+        </section>
+
+        <?php if ($photos->isNotEmpty()) : ?>
+            <section class="bonsai-card">
+                <h2><?= I18N::translate('Photos') ?></h2>
+                <div class="bonsai-photos">
+                    <?php foreach ($photos as $photo) : ?>
+                        <figure class="bonsai-print">
+                            <a href="<?= e($photo->imageUrl(1600, 1600, 'contain')) ?>">
+                                <img src="<?= e($photo->imageUrl(480, 360, 'crop')) ?>" width="480" height="360" loading="lazy" alt="<?= e(strip_tags($photo->media()->fullName())) ?>">
+                            </a>
+                            <figcaption><?= $photo->media()->fullName() ?></figcaption>
+                        </figure>
+                    <?php endforeach ?>
+                </div>
+            </section>
+        <?php endif ?>
+
+        <?php if ($events->isNotEmpty()) : ?>
+            <section class="bonsai-card">
+                <h2><?= I18N::translate('Life') ?></h2>
+                <ol class="bonsai-events">
+                    <?php foreach ($events as $fact) : ?>
+                        <?php $evidence = $page->evidence($fact) ?>
+                        <?php $partner = $page->partner($fact) ?>
+                        <li>
+                            <span class="bonsai-date"><?= $fact->date()->isOK() ? $fact->date()->display() : '' ?></span>
+                            <div>
+                                <strong><?= $fact->label() ?></strong>
+                                <?php if ($partner !== null) : ?>
+                                    · <?= $partner->canShow() ? '<a href="' . e(PersonPage::url($partner)) . '">' . $partner->fullName() . '</a>' : $partner->fullName() ?>
+                                <?php endif ?>
+                                <?php if ($fact->value() !== '' && $fact->value() !== 'Y') : ?>
+                                    · <?= e($fact->value()) ?>
+                                <?php endif ?>
+                                <?php if ($fact->place()->gedcomName() !== '') : ?>
+                                    <br><?= $fact->place()->shortName() ?>
+                                <?php endif ?>
+                                <?php foreach ($evidence['sources'] as $source) : ?>
+                                    <br><a class="bonsai-muted" href="<?= e($source->url()) ?>"><?= $source->fullName() ?></a>
+                                <?php endforeach ?>
+                            </div>
+                            <span class="bonsai-badge bonsai-<?= e($evidence['reliability']->value) ?>"><?= $evidence['reliability']->label() ?></span>
+                        </li>
+                    <?php endforeach ?>
+                </ol>
+            </section>
+        <?php endif ?>
+
+        <?php if ($places !== []) : ?>
+            <section class="bonsai-card">
+                <h2><?= I18N::translate('Places') ?></h2>
+                <ul class="bonsai-list">
+                    <?php foreach ($places as $place) : ?>
+                        <li>
+                            <strong><?= $place['name'] ?></strong>
+                            <span class="bonsai-muted"><?= e(implode(', ', $place['years'])) ?></span>
+                        </li>
+                    <?php endforeach ?>
+                </ul>
+            </section>
+        <?php endif ?>
+
+        <p class="bonsai-classic"><a href="<?= e($person->url()) ?>"><?= I18N::translate('Open in the classic view') ?></a></p>
+    </div>
+</main>

@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\BonsaiModule;
+use Bonsai\Style;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Tree;
+
+/**
+ * @var string       $content
+ * @var BonsaiModule $module
+ * @var Style        $style
+ * @var string       $title
+ * @var Tree         $tree
+ */
+
+$fonts = [
+    'Caveat'          => ['caveat-latin-700-normal.woff2', '700'],
+    'Figtree'         => ['figtree-latin-wght-normal.woff2', '300 900'],
+    'Instrument Sans' => ['instrument-sans-latin-wght-normal.woff2', '400 700'],
+    'Anton'           => ['anton-latin-400-normal.woff2', '400'],
+    'Archivo'         => ['archivo-latin-wght-normal.woff2', '100 900'],
+];
+
+?>
+<!DOCTYPE html>
+<html dir="<?= I18N::locale()->direction() ?>" lang="<?= I18N::locale()->languageTag() ?>">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="referrer" content="same-origin">
+    <title><?= strip_tags($title) ?> – <?= e($tree->title()) ?></title>
+    <link rel="icon" sizes="32x32" href="<?= e(asset('favicon-32.png')) ?>">
+    <style>
+        <?php foreach ($fonts as $family => [$file, $weight]) : ?>
+        @font-face { font-family: "<?= $family ?>"; font-weight: <?= $weight ?>; font-display: swap; src: url("<?= $module->assetUrl('fonts/' . $file) ?>") format("woff2"); }
+        <?php endforeach ?>
+    </style>
+    <link rel="stylesheet" href="<?= e($module->assetUrl('css/bonsai.css')) ?>">
+</head>
+<body class="bonsai bonsai-<?= e($style->value) ?>">
+    <a class="bonsai-skip" href="#content"><?= I18N::translate('Skip to content') ?></a>
+    <?= $content ?>
+</body>
+</html>

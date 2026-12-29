@@ -1,0 +1,91 @@
+0 HEAD
+1 SOUR BONSAI-TESTS
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+1 NOTE Invented family. Any resemblance to real people is coincidental.
+0 @I1@ INDI
+1 NAME Nora /Applegate/
+1 SEX F
+1 BIRT
+2 DATE 4 MAR 1901
+2 PLAC Bergen, Norway
+2 SOUR @S1@
+3 QUAY 3
+1 OCCU Botanist <script>alert(1)</script>
+2 DATE FROM 1925 TO 1960
+2 PLAC Porto, Portugal
+2 SOUR @S2@
+3 QUAY 1
+1 EVEN Secret mission
+2 TYPE Confidential event
+2 DATE 1931
+2 RESN confidential
+1 DEAT
+2 DATE ABT 1979
+2 PLAC Porto, Portugal
+1 NOTE @N1@
+1 NOTE She said <img src=x onerror=alert(2)> and laughed.
+1 OBJE @M1@
+1 FAMC @F0@
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Otto /Lindqvist/
+1 SEX M
+1 BIRT
+2 DATE 1898
+1 DEAT
+2 DATE 1970
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Hidden /Lindqvist/
+1 SEX M
+1 RESN confidential
+1 BIRT
+2 DATE 1930
+1 DEAT
+2 DATE 1990
+1 FAMC @F1@
+0 @I4@ INDI
+1 NAME Iris /Lindqvist/
+1 SEX F
+1 BIRT
+2 DATE 1933
+2 PLAC Porto, Portugal
+1 DEAT
+2 DATE 2001
+1 FAMC @F1@
+0 @I5@ INDI
+1 NAME Edmund /Applegate/
+1 SEX M
+1 BIRT
+2 DATE 1870
+1 DEAT Y
+1 FAMS @F0@
+0 @F0@ FAM
+1 HUSB @I5@
+1 CHIL @I1@
+0 @F1@ FAM
+1 HUSB @I2@
+1 WIFE @I1@
+1 CHIL @I3@
+1 CHIL @I4@
+1 MARR
+2 DATE 12 JUN 1926
+2 PLAC Dublin, Ireland
+2 OBJE @M2@
+0 @N1@ NOTE Nora crossed half of Europe with a suitcase full of seeds.
+0 @S1@ SOUR
+1 TITL Parish register
+0 @S2@ SOUR
+1 TITL Family memory
+0 @M1@ OBJE
+1 FILE nora.jpg
+2 FORM jpg
+2 TITL Nora in her garden
+0 @M2@ OBJE
+1 FILE wedding.jpg
+2 FORM jpg
+2 TITL Wedding day
+0 TRLR
