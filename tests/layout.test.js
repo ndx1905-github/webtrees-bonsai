@@ -124,9 +124,8 @@ test('the children of a partner stand below them', () => {
         { partners: [8, 9], children: [1, 10] }, { partners: [10], children: [11, 12] },
     ];
     const { positions, rows } = checkTree(people, families) && layout(people, families, 1);
-    const [first, second, ...others] = rows[positions[3].level].members.filter((id) => [3, 4].includes(id));
-    assert.deepStrictEqual([first, second, others.length], [3, 4, 0], 'the oldest first');
-    assert.ok(positions[2].x < positions[1].x);
+    assert.deepStrictEqual(rows[positions[3].level].members.filter((id) => [3, 4].includes(id)), [4, 3], 'in the order of the couples');
+    assert.ok(positions[0].x < positions[1].x && positions[1].x < positions[2].x, 'the first partner on the left');
     assert.ok(Math.abs(positions[3].x - positions[2].x) < 160, 'below the mother');
     assert.ok(Math.abs(positions[6].x - positions[3].x) < 40, 'above the grandchildren');
     [3, 5, 6, 7].forEach((id) => assert.ok(positions[id].near));
@@ -185,6 +184,28 @@ test('several marriages, from the first to the last', () => {
     assert.strictEqual(last.far, 2, 'joined below the cards');
     assert.ok(Math.abs(positions[5].x - positions[2].x) < 40, 'the child stands below the mother');
     assert.strictEqual(links.find((link) => link.partners.includes(1)).far, null);
+});
+
+test('order of the unions without dates', () => {
+    const { orderUnions } = require('../resources/js/layout.js');
+    // 0 had a child in 2007 with 1, then married 2 and 3, without dates. The families are not in this order in the file.
+    const people = [{ families: ['C', 'A', 'B'] }, {}, {}, {}, { birth: 2007 }];
+    const families = [{ id: 'A', partners: [0, 2], children: [] }, { id: 'B', partners: [0, 3], children: [] }, { id: 'C', partners: [0, 1], children: [4] }];
+    assert.deepStrictEqual(orderUnions(people, families)[0], [2, 0, 1]);
+    const { positions } = layout(people, families, 0);
+    assert.deepStrictEqual([0, 1, 2, 3].sort((a, b) => positions[a].x - positions[b].x), [1, 0, 2, 3]);
+});
+
+test('a child with two families', () => {
+    const { placeChildren } = require('../resources/js/names.js').BonsaiNames;
+    // 5 and 6 are the children of 4, and are fostered by 0 and 1. 7 was adopted and has no other family.
+    const families = [{ partners: [0, 1], children: [5, 6, 7], kinds: { 5: 'foster', 6: 'foster', 7: 'adopted' } }, { partners: [1], children: [4] }, { partners: [4], children: [5, 6] }];
+    placeChildren(families);
+    assert.deepStrictEqual(families.map(({ children }) => children), [[7], [4], [5, 6]]);
+    assert.deepStrictEqual(families[0].others, [{ id: 5, kind: 'foster' }, { id: 6, kind: 'foster' }]);
+    const { positions, links } = checkTree(Array.from({ length: 8 }, () => ({})), families);
+    assert.ok(positions[5].level === positions[4].level + 1 && positions[5].near);
+    assert.strictEqual(links[0].others.length, 2);
 });
 
 test('one color for each family name', () => {

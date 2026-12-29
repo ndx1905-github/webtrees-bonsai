@@ -6,6 +6,7 @@ namespace Bonsai;
 
 use Bonsai\Http\PersonPage;
 use Fisharebest\Webtrees\DB;
+use Fisharebest\Webtrees\Fact;
 use Fisharebest\Webtrees\Family;
 use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Registry;
@@ -67,9 +68,10 @@ final class TreePresenter
             ->map(Registry::familyFactory()->mapper($this->tree))
             ->filter(fn (Family $family): bool => $family->canShow() || $this->tree->getPreference('SHOW_PRIVATE_RELATIONSHIPS') === '1')
             ->map(fn (Family $family): array => [
+                'id'       => $family->xref(),
                 'partners' => $this->positionsOf($family->spouses()->all()),
                 'children' => $this->positionsOf($family->children()->all()),
-            ] + self::union($family))
+            ] + $this->childLinks($family) + self::union($family))
             ->filter(static fn (array $family): bool => count($family['partners']) + count($family['children']) > 1)
             ->values()
             ->all();
@@ -95,6 +97,27 @@ final class TreePresenter
         }
 
         return array_values($positions);
+    }
+
+    /**
+     * Children who were adopted or fostered, by position.
+     *
+     * @return array{kinds?:object}
+     */
+    private function childLinks(Family $family): array
+    {
+        $kinds = [];
+
+        foreach ($family->children() as $child) {
+            $position = $this->positions[$child->xref()] ?? null;
+            $link     = $child->canShow() ? ChildLink::of($child, $family) : ChildLink::Birth;
+
+            if ($position !== null && $link !== ChildLink::Birth) {
+                $kinds[$position] = $link->value;
+            }
+        }
+
+        return $kinds === [] ? [] : ['kinds' => (object) $kinds];
     }
 
     /**
@@ -185,6 +208,7 @@ final class TreePresenter
             'name'    => $name,
             'first'   => $first,
             'surname' => self::surname($names),
+            'families' => $person->facts(['FAMS'], false, null, true)->count() < 2 ? [] : $person->facts(['FAMS'], false, null, true)->map(static fn (Fact $fact): string => trim($fact->value(), '@'))->values()->all(),
             'married' => self::marriedName($person),
             'sex'     => $person->sex(),
             'birth'   => $birth->isOK() ? $birth->gregorianYear() : 0,

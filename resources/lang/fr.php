@@ -182,4 +182,11 @@ return [
     'divorced' => 'divorce',
     'divorce' => 'divorce',
     'until a death in %s' => 'jusqu’à un décès en %s',
+    'Foster family' => 'Famille d’accueil',
+    'Adopted children' => 'Enfants adoptés',
+    'Fostered children' => 'Enfants accueillis',
+    'Children of the partner' => 'Enfants du conjoint',
+    'adoption' => 'adoption',
+    'foster care' => 'accueil',
+    "%s fostered child\x00%s fostered children" => "%s enfant accueilli\x00%s enfants accueillis",
 ];

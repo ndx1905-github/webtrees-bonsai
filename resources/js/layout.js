@@ -31,7 +31,7 @@
             return null;
         }
 
-        return (people[a].unions || people[a].parentsOf.length) > (people[b].unions || people[b].parentsOf.length) ? b : a;
+        return people[a].parentsOf.length > people[b].parentsOf.length ? b : a;
     }
 
     const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
@@ -110,6 +110,33 @@
     /** Year of the wedding or, without it, of the first child. Unknown years come last. */
     const beginning = (people, family) => Math.min(family.start || firstBirth(people, family), 9999);
 
+    /**
+     * The unions of each person, from the first to the last, as indexes of families.
+     *
+     * Dates decide (wedding, or birth of the first child). A union without any date stays after the one that comes
+     * before it in webtrees, where the order can be changed by hand: "families" of a person.
+     */
+    function orderUnions(people, families) {
+        const unions = people.map(() => []);
+        families.forEach((family, f) => family.partners.forEach((id) => unions[id].push(f)));
+
+        return unions.map((list, id) => {
+            const given = people[id].families || [];
+            const place = (f) => (given.includes(families[f].id) ? given.indexOf(families[f].id) : given.length + f);
+            let last = 0;
+
+            return list.sort((a, b) => place(a) - place(b))
+                .map((f, index) => {
+                    const time = beginning(people, families[f]);
+                    last = time < 9999 ? time : last;
+
+                    return [last, index, f];
+                })
+                .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+                .map(([, , f]) => f);
+        });
+    }
+
     /** The first person of the group and all their ancestors. */
     function directLine(people, families, start) {
         const direct = new Set();
@@ -157,7 +184,7 @@
             const left = new Set(members);
             const branch = (id) => {
                 left.delete(id);
-                const time = (other) => Math.min(...people[id].parentsOf.map((f, index) => (families[f].partners.includes(other) ? beginning(people, families[f]) * 100 + index : Infinity)));
+                const time = (other) => people[id].unions.findIndex((f) => families[f].partners.includes(other));
                 const partners = [...new Set(people[id].parentsOf.flatMap((f) => families[f].partners))].filter((other) => left.has(other));
                 partners.forEach((other) => left.delete(other));
 
@@ -295,11 +322,13 @@
         const partners = people[start].parentsOf.flatMap((f) => families[f].partners);
         const descendants = [start, ...partners].flatMap(children);
         const younger = descendants.flatMap(children);
+        const others = [start, ...partners].flatMap((id) => people[id].parentsOf.flatMap((f) => (families[f].others || []).map((link) => link.id)));
+        const hosts = families.filter((family) => (family.others || []).some((link) => link.id === start)).flatMap((family) => family.partners);
         const siblings = (id) => people[id].childOf.flatMap((f) => families[f].children).concat(parents(id).flatMap(children));
         const brothers = siblings(start);
         const first = new Set([start, ...partners, ...parents(start), ...parents(start).flatMap(parents), ...brothers, ...descendants, ...younger]);
         const second = new Set([
-            ...direct, ...partners.flatMap(parents), ...parents(start).flatMap(siblings), ...brothers.flatMap(children), ...younger.flatMap(children),
+            ...direct, ...others, ...hosts, ...partners.flatMap(parents), ...parents(start).flatMap(siblings), ...brothers.flatMap(children), ...younger.flatMap(children),
         ]);
 
         return (id) => (first.has(id) ? 1 : second.has(id) ? 2 : 3);
@@ -793,6 +822,10 @@
             family.children.forEach((id) => people[id].childOf.push(f));
         });
 
+        orderUnions(source, families).forEach((unions, id) => {
+            people[id].unions = unions;
+        });
+
         const related = generations(people, families, focus);
         people.first = related[0];
         const groups = related.map((group) => layoutGroup(people, families, group));
@@ -833,7 +866,7 @@
         const count = Math.max(...people.map((person) => person.level)) + 1;
         const lanes = Array.from({ length: count }, () => []);
         const reserved = [];
-        const lines = families.filter((family) => family.children.length || family.partners.length > 1).map((family) => {
+        const lines = families.filter((family) => family.children.length || family.partners.length > 1 || (family.others || []).length).map((family) => {
             const anchor = family.partners.length ? family.partners : family.children;
             const far = apart(people, family);
             const center = far === null ? mean(anchor.map((id) => people[id].x)) : people[far].x;
@@ -868,7 +901,7 @@
         const tops = [0];
 
         for (let level = 1; level < count; level++) {
-            tops[level] = tops[level - 1] + CARD_HEIGHT + 66 + Math.max(1, lanes[level - 1].length) * 12;
+            tops[level] = tops[level - 1] + CARD_HEIGHT + 74 + Math.max(1, lanes[level - 1].length) * 12;
         }
 
         people.forEach((person) => {
@@ -876,7 +909,7 @@
         });
         lines.forEach((line) => {
             line.y = tops[line.level];
-            line.bus = line.y + CARD_HEIGHT / 2 + 46 + line.lane * 12;
+            line.bus = line.y + CARD_HEIGHT / 2 + 54 + line.lane * 12;
         });
 
         const rows = tops.map((y, level) => {
@@ -914,5 +947,5 @@
         };
     }
 
-    return { layout, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT };
+    return { layout, orderUnions, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT };
 }));

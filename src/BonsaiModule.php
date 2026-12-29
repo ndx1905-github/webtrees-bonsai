@@ -48,7 +48,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.5.0';
+    public const string VERSION = '0.5.2';
 
     public function boot(): void
     {

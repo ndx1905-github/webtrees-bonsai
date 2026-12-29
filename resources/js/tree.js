@@ -4,7 +4,7 @@
 (function () {
     'use strict';
 
-    const { layout, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT } = window.BonsaiLayout;
+    const { layout, orderUnions, PITCH, CARD_WIDTH, CARD_HEIGHT, CELL, SLOT } = window.BonsaiLayout;
     const HALF_WIDTH = CARD_WIDTH / 2;
     const HALF_HEIGHT = CARD_HEIGHT / 2;
     const START = 1.66; // Circle view: angle of the first person.
@@ -30,7 +30,7 @@
     const magazine = settings.style === 'magazine';
     const colors = Object.fromEntries(['ground', 'line', 'select', 'select-ink', 'photo', 'photo-ink', 'missing', 'missing-ink', 'neutral', 'layer-ink', 'page-ink', 'card', 'ink', 'muted', 'silhouette', 'silhouette-bg'].map((name) => [name, token(name)]));
     const palette = token('palette').split(',').map((color) => color.trim());
-    const { keyOf, rankNames, assignColors, usualSpelling } = window.BonsaiNames;
+    const { keyOf, rankNames, assignColors, usualSpelling, placeChildren } = window.BonsaiNames;
     const plain = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
     function start(data) {
@@ -43,23 +43,10 @@
         }
 
         const focus = Math.max(0, people.findIndex((person) => person.id === settings.focus));
-        // The unions of each person, from the first to the last. Without a date, they keep the order of webtrees.
-        const unionsOf = people.map(() => []);
-        families.forEach((family, key) => {
-            family.key = key;
-            family.partners.forEach((id) => unionsOf[id].push(key));
-        });
-        unionsOf.forEach((keys) => {
-            let last = 0;
-            const time = new Map(keys.map((key) => {
-                const births = families[key].children.map((id) => people[id].birth).filter(Boolean);
-                last = families[key].start || (births.length ? Math.min(...births) : last);
+        placeChildren(families);
 
-                return [key, last];
-            }));
-            keys.sort((a, b) => time.get(a) - time.get(b));
-        });
-
+        families.forEach((family, key) => { family.key = key; });
+        const unionsOf = orderUnions(people, families);
         const circlePlan = layout(people, families, focus);
         const rings = circlePlan.rows.map((row) => ({ ...row, people: row.members.map((id) => people[id]) }));
         let placed = circlePlan;
@@ -497,7 +484,47 @@
             const side = Math.sign(people[link.far].x - people[other].x);
             const rank = Math.max(0, unionsOf[other].indexOf(link.key));
 
-            return { x0: people[other].x + side * (12 + rank * 9), x1: people[link.far].x, y: link.y + HALF_HEIGHT + 28 + (rank % 3) * 5 };
+            return { x0: people[other].x + side * (rank - 2) * 9, x1: people[link.far].x, y: link.y + HALF_HEIGHT + 28 + (rank % 3) * 5 };
+        }
+
+        const SHIFT = 30; // The line to a second family arrives beside the main one.
+
+        /** Dashed lines from a family to the children that it adopted or fosters, and who also have their own parents. */
+        function secondHome(link, thickness) {
+            const bracket = bracketOf(link);
+            const lane = link.y + HALF_HEIGHT + 45;
+            pen.strokeStyle = colors.select;
+            pen.lineWidth = thickness;
+            pen.setLineDash([9, 7]);
+            pen.beginPath();
+            link.others.forEach(({ id }) => {
+                pen.moveTo(link.center + 9, bracket ? bracket.y : link.partners.length > 1 ? link.y : link.y + HALF_HEIGHT);
+                pen.lineTo(link.center + 9, lane);
+                pen.lineTo(people[id].x + SHIFT, lane);
+                pen.lineTo(people[id].x + SHIFT, people[id].y - HALF_HEIGHT);
+            });
+            pen.stroke();
+            pen.setLineDash([]);
+        }
+
+        /** Says which children were adopted or are fostered. */
+        function childLabels(link) {
+            const kinds = [
+                ...link.others.map(({ id, kind }) => [people[id], kind, SHIFT]),
+                ...link.children.filter((id) => (link.kinds || {})[id]).map((id) => [people[id], link.kinds[id], 0]),
+            ];
+            kinds.forEach(([person, kind, shift]) => pill(person.x + shift, person.y - HALF_HEIGHT - 27, text[kind], true));
+        }
+
+        function pill(x, y, words, strong) {
+            pen.font = `700 15px ${fonts.text}`;
+            const size = pen.measureText(words).width + 16;
+            pen.fillStyle = strong ? colors.select : colors.card;
+            pen.beginPath();
+            pen.roundRect(x - size / 2, y, size, 22, album ? 11 : 0);
+            pen.fill();
+            pen.fillStyle = strong ? colors['select-ink'] : colors.ink;
+            pen.fillText(words, x, y + 16.5);
         }
 
         /** Order, years and end of a marriage, below the couple. */
@@ -507,7 +534,7 @@
             }
 
             const lists = link.partners.map((id) => unionsOf[id]);
-            const several = lists.sort((a, b) => b.length - a.length)[0];
+            const several = lists[0].length >= lists[1].length ? lists[0] : lists[1];
             const divorced = link.how === 'divorce';
             const many = several.length > 1;
             const years = [link.start, (divorced || many) && link.end].filter(Boolean);
@@ -517,7 +544,9 @@
                 divorced ? text.divorce : many && link.how === 'death' && '†',
             ].filter(Boolean).join(' ');
             const [a, b] = link.partners.map((id) => people[id].x);
-            const x = link.far === null ? (a + b) / 2 : people[link.far].x;
+            const x = (a + b) / 2;
+            // After several marriages, the label is below the partner that it is about.
+            const partner = link.far !== null ? link.far : link.partners.find((id) => unionsOf[id] !== several);
 
             if (divorced && link.far === null) {
                 // Two strokes across the line: the usual sign for a divorce.
@@ -532,14 +561,7 @@
             }
 
             if (words) {
-                pen.font = `700 15px ${fonts.text}`;
-                const size = pen.measureText(words).width + 16;
-                pen.fillStyle = many ? colors.select : colors.card;
-                pen.beginPath();
-                pen.roundRect(x - size / 2, link.y + HALF_HEIGHT + 3, size, 22, album ? 11 : 0);
-                pen.fill();
-                pen.fillStyle = many ? colors['select-ink'] : colors.ink;
-                pen.fillText(words, x, link.y + HALF_HEIGHT + 19.5);
+                pill(many && partner !== undefined ? people[partner].x : x, link.y + HALF_HEIGHT + 3, words, many);
             }
         }
 
@@ -586,12 +608,12 @@
             };
 
             // A distant line that only passes by, without anybody on the screen, says nothing.
-            const touches = (link) => [link.center, ...link.partners.map((id) => people[id].x), ...link.children.map((id) => people[id].x)]
+            const touches = (link) => [link.center, ...link.partners.map((id) => people[id].x), ...link.children.map((id) => people[id].x), ...link.others.map(({ id }) => people[id].x)]
                 .some((x) => x > left - HALF_WIDTH && x < right + HALF_WIDTH);
 
             // The lines of the close relatives stand out, and those of the chosen person even more.
             const chosen = people.indexOf(state.selected);
-            const strength = (link) => (link.partners.includes(chosen) || link.children.includes(chosen) ? 2 : link.near ? 1 : 0);
+            const strength = (link) => (link.partners.includes(chosen) || link.children.includes(chosen) || link.others.some(({ id }) => id === chosen) ? 2 : link.near ? 1 : 0);
             [0, 1, 2].forEach((near) => {
                 project();
                 pen.beginPath();
@@ -604,6 +626,7 @@
                 pen.globalAlpha = 1;
             });
             project();
+            links.forEach((link) => link.others.length && (link.near || touches(link)) && secondHome(link, Math.max((strength(link) + 2) * k, 1.2) / k));
             pen.textAlign = 'center';
             rows.forEach((row) => {
                 if (!motion && (row.y + HALF_HEIGHT + 20 < top || row.y - HALF_HEIGHT - 20 > bottom)) {
@@ -648,7 +671,12 @@
             });
 
             if (k > NEAR) {
-                links.forEach((link) => (link.near || touches(link)) && union(link));
+                links.forEach((link) => {
+                    if (link.near || touches(link)) {
+                        union(link);
+                        childLabels(link);
+                    }
+                });
             }
 
             // Years of birth of each generation: those of the people on the screen, close relatives first.

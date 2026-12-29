@@ -115,7 +115,7 @@ final class PersonPresenter
             ->filter(static fn (Family $family): bool => $family->canShow())
             ->map(function (Family $family): array {
                 $first = $family->children()
-                    ->filter(static fn (Individual $child): bool => $child->getBirthDate()->isOK())
+                    ->filter(static fn (Individual $child): bool => $child->getBirthDate()->isOK() && ChildLink::of($child, $family) === ChildLink::Birth)
                     ->map(static fn (Individual $child): int => $child->getBirthDate()->gregorianYear())
                     ->min();
 
@@ -136,23 +136,48 @@ final class PersonPresenter
      */
     public function relatives(): array
     {
-        $parents  = new Collection();
-        $siblings = new Collection();
-        $children = new Collection();
+        $birth    = new Collection();
+        $groups   = ['adoptive' => $birth, 'foster' => $birth, 'parents' => $birth, 'siblings' => $birth, 'steps' => $birth];
+        $children = [ChildLink::Birth->value => $birth, ChildLink::Adopted->value => $birth, ChildLink::Foster->value => $birth];
 
         foreach ($this->person->childFamilies() as $family) {
-            $parents  = $parents->concat($family->spouses());
-            $siblings = $siblings->concat($family->children());
+            $link  = ChildLink::of($this->person, $family);
+            $group = match ($link) {
+                ChildLink::Adopted => 'adoptive',
+                ChildLink::Foster  => 'foster',
+                default            => 'parents',
+            };
+
+            $groups[$group] = $groups[$group]->concat($family->spouses());
+
+            // Children who only live in the same foster family are not brothers and sisters.
+            if ($link !== ChildLink::Foster) {
+                $groups['siblings'] = $groups['siblings']->concat($family->children()->filter(static fn (Individual $child): bool => ChildLink::of($child, $family) !== ChildLink::Foster));
+            }
         }
 
         foreach ($this->person->spouseFamilies() as $family) {
-            $children = $children->concat($family->children());
+            foreach ($family->children() as $child) {
+                $link            = ChildLink::of($child, $family)->value;
+                $children[$link] = $children[$link]->concat([$child]);
+            }
+
+            foreach ($family->spouse($this->person)?->spouseFamilies() ?? [] as $other) {
+                if ($other->xref() !== $family->xref() && !$other->spouses()->contains(fn (Individual $spouse): bool => $spouse->xref() === $this->person->xref())) {
+                    $groups['steps'] = $groups['steps']->concat($other->children());
+                }
+            }
         }
 
         $groups = [
-            ['label' => I18N::translate('Parents'), 'people' => $parents],
-            ['label' => I18N::translate('Siblings'), 'people' => $siblings],
-            ['label' => I18N::translate('Children'), 'people' => $children],
+            ['label' => I18N::translate('Parents'), 'people' => $groups['parents']],
+            ['label' => I18N::translate('Adoptive parents'), 'people' => $groups['adoptive']],
+            ['label' => I18N::translate('Foster family'), 'people' => $groups['foster']],
+            ['label' => I18N::translate('Siblings'), 'people' => $groups['siblings']],
+            ['label' => I18N::translate('Children'), 'people' => $children[ChildLink::Birth->value]],
+            ['label' => I18N::translate('Adopted children'), 'people' => $children[ChildLink::Adopted->value]],
+            ['label' => I18N::translate('Fostered children'), 'people' => $children[ChildLink::Foster->value]],
+            ['label' => I18N::translate('Children of the partner'), 'people' => $groups['steps']],
         ];
 
         $groups = array_map(fn (array $group): array => [

@@ -79,5 +79,26 @@
         return usual;
     }
 
-    root.BonsaiNames = { usualSpelling, keyOf, rankNames, assignColors };
+    /**
+     * Gives each child one place in the tree: with the parents by birth, or else the adoptive ones. The other
+     * families keep the child in "others", with the kind of link.
+     */
+    function placeChildren(families) {
+        const links = new Map();
+        families.forEach((family) => family.children.forEach((id) => {
+            const kind = (family.kinds || {})[id] || '';
+            links.has(id) || links.set(id, []);
+            links.get(id).push({ family, kind });
+        }));
+        families.forEach((family) => { family.others = []; });
+        links.forEach((list, id) => {
+            const main = list.find(({ kind }) => !kind) || list.find(({ kind }) => kind === 'adopted') || list[0];
+            list.filter((link) => link !== main && link.kind).forEach(({ family, kind }) => {
+                family.children = family.children.filter((child) => child !== id);
+                family.others.push({ id, kind });
+            });
+        });
+    }
+
+    root.BonsaiNames = { placeChildren, usualSpelling, keyOf, rankNames, assignColors };
 }(typeof window === 'undefined' ? module.exports : window));
