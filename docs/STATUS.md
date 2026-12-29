@@ -27,6 +27,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.5.0: marriages. The partners of somebody stand in the order of the weddings, each couple has its number (when there are several), its years and its end (divorce or death). Partners who are not side by side are joined below the cards. The panel and the page of a person list the unions. Names are read as webtrees displays them, not from the field made for sorting.
 - 0.5.1: adopted and fostered children, from the "relationship to parents" of webtrees. A child keeps one place in the tree, with the parents by birth; a dashed line with a label joins the other family. The page of a person separates foster families, adoptive parents and the children of the partner.
 - 0.5.2: one order for the unions everywhere (`orderUnions`): dates, then the order of the families in webtrees. The label of a marriage is below the partner that it is about.
+- 0.5.3: two rings on the unions: linked (marriage), crossed out (divorce), apart (no wedding known).
 
 ## Good to know
 

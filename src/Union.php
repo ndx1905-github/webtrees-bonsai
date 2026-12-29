@@ -58,15 +58,22 @@ final class Union
     }
 
     /**
+     * Whether webtrees knows a wedding, even without a date.
+     */
+    public function married(): bool
+    {
+        return $this->divorce() !== null || $this->family->facts(['MARR'], false, null, true)->isNotEmpty();
+    }
+
+    /**
      * One line of text, such as "married in 1921, until the death of Ada in 1937".
      */
     public function text(): string
     {
-        $married = $this->family->facts(['MARR'], false, null, true)->isNotEmpty();
-        $end     = $this->end();
+        $end = $this->end();
 
         return implode(', ', array_filter([
-            $this->start() !== 0 ? I18N::translate('married in %s', (string) $this->start()) : ($married ? I18N::translate('married') : ''),
+            $this->start() !== 0 ? I18N::translate('married in %s', (string) $this->start()) : ($this->married() && $this->divorce() === null ? I18N::translate('married') : ''),
             match ($this->how()) {
                 self::DIVORCE => $end !== 0 ? I18N::translate('divorced in %s', (string) $end) : I18N::translate('divorced'),
                 self::DEATH   => I18N::translate('until a death in %s', (string) $end),

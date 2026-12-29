@@ -516,15 +516,42 @@
             kinds.forEach(([person, kind, shift]) => pill(person.x + shift, person.y - HALF_HEIGHT - 27, text[kind], true));
         }
 
-        function pill(x, y, words, strong) {
+        /** Two rings, like the usual signs: linked for a marriage, crossed out after a divorce, apart for another union. */
+        function drawRings(x, y, kind) {
+            const gap = kind === 'together' ? 7.5 : 4;
+            pen.lineWidth = 1.8;
+            pen.strokeStyle = pen.fillStyle;
+            pen.beginPath();
+            pen.arc(x - gap, y, 5, 0, 7);
+            pen.moveTo(x + gap + 5, y);
+            pen.arc(x + gap, y, 5, 0, 7);
+
+            if (kind === 'together') {
+                pen.moveTo(x - 2.5, y);
+                pen.lineTo(x + 2.5, y);
+            } else if (kind === 'divorced') {
+                pen.moveTo(x - 5, y + 8);
+                pen.lineTo(x + 5, y - 8);
+            }
+
+            pen.stroke();
+        }
+
+        function pill(x, y, words, strong, rings = '') {
             pen.font = `700 15px ${fonts.text}`;
-            const size = pen.measureText(words).width + 16;
+            const sign = rings ? (rings === 'together' ? 27 : 20) : 0;
+            const space = sign && words ? 6 : 0;
+            const size = pen.measureText(words).width + sign + space + 16;
             pen.fillStyle = strong ? colors.select : colors.card;
             pen.beginPath();
             pen.roundRect(x - size / 2, y, size, 22, album ? 11 : 0);
             pen.fill();
             pen.fillStyle = strong ? colors['select-ink'] : colors.ink;
-            pen.fillText(words, x, y + 16.5);
+            pen.fillText(words, x + (sign + space) / 2, y + 16.5);
+
+            if (rings) {
+                drawRings(x - size / 2 + 8 + sign / 2, y + 11, rings);
+            }
         }
 
         /** Order, years and end of a marriage, below the couple. */
@@ -543,6 +570,7 @@
                 years.length === 2 ? years.join('–') : years.length && !link.start ? `…–${link.end}` : years[0],
                 divorced ? text.divorce : many && link.how === 'death' && '†',
             ].filter(Boolean).join(' ');
+            const rings = link.married ? (divorced ? 'divorced' : 'married') : many ? 'together' : '';
             const [a, b] = link.partners.map((id) => people[id].x);
             const x = (a + b) / 2;
             // After several marriages, the label is below the partner that it is about.
@@ -560,8 +588,8 @@
                 pen.stroke();
             }
 
-            if (words) {
-                pill(many && partner !== undefined ? people[partner].x : x, link.y + HALF_HEIGHT + 3, words, many);
+            if (words || rings) {
+                pill(many && partner !== undefined ? people[partner].x : x, link.y + HALF_HEIGHT + 3, words, many, rings);
             }
         }
 

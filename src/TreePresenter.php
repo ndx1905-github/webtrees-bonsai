@@ -123,7 +123,7 @@ final class TreePresenter
     /**
      * When the union began and how it ended, if we know.
      *
-     * @return array<string,int|string>
+     * @return array<string,int|string|bool>
      */
     private static function union(Family $family): array
     {
@@ -133,7 +133,7 @@ final class TreePresenter
 
         $union = new Union($family);
 
-        return array_filter(['start' => $union->start(), 'end' => $union->end(), 'how' => $union->how()]);
+        return array_filter(['start' => $union->start(), 'end' => $union->end(), 'how' => $union->how(), 'married' => $union->married()]);
     }
 
     /**
