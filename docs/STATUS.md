@@ -37,6 +37,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.7.1: children without a partner no longer stand on the other side of the close relatives than their parents, also in trees of several hundred people. Married children may, when the family of their partner is on that side.
 - 0.8.0: timeline: the whole family, one person, their close family, ancestors or descendants; dated photos; events; history by country, by default only for the countries and the years where the people shown lived; everybody alive in a given year, with their age.
 - 0.9.0: war journeys: the steps of the people who served, on a map with thin animated arrows (solid when proven, dashed when deduced from the unit, dotted when to be confirmed), and month by month. A step can be added with only a year and a rough place. The two maps share `resources/js/atlas.js`.
+- 0.9.1: timeline: an icon for each kind of moment (also a filter), photos on the lives of the people in them, the names below each photo, piles of photos that open side by side.
 
 ## Good to know
 

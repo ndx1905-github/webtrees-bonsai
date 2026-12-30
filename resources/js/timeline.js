@@ -18,13 +18,38 @@
     const font = css.getPropertyValue('--text').trim();
     const language = settings.language.startsWith('fr') ? 'fr' : 'en';
     const AXIS = 34;
-    const PHOTOS = 92;
-    const ROW = 38;
+    const PHOTOS = 116;
+    const ROW = 46;
+    const ICON = 22;
+    // Color and drawing of each kind of moment, on a square of 16.
+    const ICONS = {
+        birth: ['#2f7d4f', 'M8 2L9.8 6L14 6.5L10.9 9.4L11.7 13.6L8 11.5L4.3 13.6L5.1 9.4L2 6.5L6.2 6Z'],
+        marriage: ['#b0305c', 'M2.2 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M6.8 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0'],
+        divorce: ['#75525f', 'M1.2 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0M9.6 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0M9.2 3L6.8 13'],
+        photo: ['#b84e14', 'M2 5H5L6 3.2H10L11 5H14V12.8H2ZM5.8 8.8a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0'],
+        home: ['#2f62ad', 'M2.5 8L8 3L13.5 8M4 7V13H12V7'],
+        travel: ['#176f7b', 'M2.5 8H13M9 4L13 8L9 12'],
+        school: ['#5b4bb0', 'M8 4.5C6.5 3.4 4.5 3.2 2.5 3.5V12.3C4.5 12 6.5 12.2 8 13.3C9.5 12.2 11.5 12 13.5 12.3V3.5C11.5 3.2 9.5 3.4 8 4.5V13.3'],
+        work: ['#85570f', 'M2.5 5.5H13.5V13H2.5ZM6 5.5V3.5H10V5.5'],
+        military: ['#4a5a2a', 'M8 2.2L13 4V8C13 11 10.8 13 8 14C5.2 13 3 11 3 8V4Z'],
+        other: ['#666a71', 'M4.5 14V2.8M4.5 3.2H12.5L10.5 6L12.5 8.8H4.5'],
+        death: ['#24272b', 'M8 2.2V13.8M4.5 5.8H11.5'],
+    };
+    const drawings = Object.fromEntries(Object.entries(ICONS).map(([name, [, path]]) => [name, new Path2D(path)]));
     const now = time.toYear(Date.now() / 86400000 + 2440587.5);
 
     function element(tag, properties, ...children) {
         const node = Object.assign(document.createElement(tag), properties);
         node.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
+
+        return node;
+    }
+
+    function iconOf(name) {
+        const node = document.createElement('i');
+        node.className = 'bonsai-moment';
+        node.style.background = ICONS[name][0];
+        node.innerHTML = `<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="${ICONS[name][1]}"/></svg>`;
 
         return node;
     }
@@ -45,7 +70,20 @@
         eventsOf.forEach((list) => list.sort((a, b) => a.from - b.from));
         const lives = people.map((person, id) => time.lifeOf(person, eventsOf[id], now));
         const staysOf = people.map((person, id) => (lives[id] ? time.stays(eventsOf[id], lives[id], regions) : new Map()));
-        const state = { who: 'all', person: null, year: null, picked: null, regions: null };
+        const index = new Map(people.map((person, id) => [person.id, id]));
+        photos.forEach((photo) => { photo.icon = 'photo'; photo.ids = photo.people.filter((id) => index.has(id)).map((id) => index.get(id)); });
+        // Everything that gets an icon in the life of a person: events and photos, in order.
+        const momentsOf = people.map((person, id) => eventsOf[id].map((event) => {
+            event.at = event.kind === 'birth' && event.icon === 'birth' ? event.from : (event.from + event.to) / 2;
+
+            return event;
+        }));
+        photos.forEach((photo) => photo.ids.forEach((id) => momentsOf[id].push(photo)));
+        momentsOf.forEach((list) => list.sort((a, b) => a.at - b.at));
+        const sharing = new Map();
+        events.forEach((event) => sharing.set(event.fact, (sharing.get(event.fact) || new Set()).add(event.person)));
+        const firstName = (id) => people[id].name.split(' ')[0];
+        const state = { icons: new Set(Object.keys(ICONS)), front: null, photo: null, hover: null, who: 'all', person: null, year: null, picked: null, regions: null };
         const view = { from: 1900, scale: 5, top: 0, flight: null };
         let width = 0;
         let height = 0;
@@ -74,7 +112,9 @@
 
         function refresh() {
             const chosen = chosenPeople();
-            rows = [...chosen].filter((id) => lives[id]).sort((a, b) => lives[a].from - lives[b].from || a - b);
+            const front = new Set(state.front || []);
+            // The people of the photo that was clicked come first, so that it is clear whose photo it is.
+            rows = [...chosen].filter((id) => lives[id]).sort((a, b) => front.has(b) - front.has(a) || lives[a].from - lives[b].from || a - b);
             const ids = new Set([...chosen].map((id) => people[id].id));
             shownPhotos = state.who === 'all' ? photos : photos.filter((photo) => photo.people.some((id) => ids.has(id)));
 
@@ -137,6 +177,70 @@
             return size > 3 ? `${words.slice(0, size)}…` : '';
         }
 
+        /** One icon for one or several moments, with their number. */
+        function drawMoment(x, y, items) {
+            const chosen = state.picked && state.picked.items && state.picked.items.some((item) => items.includes(item));
+            const on = chosen || lit().some((photo) => items.includes(photo));
+            // The rarest kinds say the most.
+            const main = ['marriage', 'divorce', 'military', 'birth', 'death', 'travel', 'photo', 'home', 'school', 'work', 'other'].find((icon) => items.some((item) => item.icon === icon));
+            pen.fillStyle = ICONS[main][0];
+            pen.strokeStyle = on ? colors.select : colors.card;
+            pen.lineWidth = on ? 4 : 1.5;
+            pen.beginPath();
+            pen.arc(x, y, ICON / 2, 0, 7);
+            pen.stroke();
+            pen.fill();
+            pen.save();
+            pen.translate(x - 7.2, y - 7.2);
+            pen.scale(0.9, 0.9);
+            pen.strokeStyle = '#ffffff';
+            pen.lineWidth = 1.6;
+            pen.lineJoin = 'round';
+            pen.lineCap = 'round';
+            pen.stroke(drawings[main]);
+            pen.restore();
+
+            if (items.length > 1) {
+                pen.fillStyle = colors.card;
+                pen.beginPath();
+                pen.arc(x + 10, y - 9, 7.5, 0, 7);
+                pen.fill();
+                pen.fillStyle = colors.ink;
+                pen.font = `700 11px ${font}`;
+                pen.textAlign = 'center';
+                pen.fillText(items.length, x + 10, y - 8.5);
+                pen.textAlign = 'left';
+            }
+        }
+
+        /** The photos to point out: the one under the mouse, otherwise those that were clicked. */
+        const lit = () => (state.photo ? [state.photo] : state.hover || (state.picked && state.picked.photos) || []);
+
+        /** Lines from a photo to the lives of the people in it. */
+        function drawLinks(top, floor) {
+            const groups = time.group(shownPhotos, view.scale, 90);
+            pen.strokeStyle = colors.select;
+            pen.lineWidth = 2;
+            lit().forEach((photo) => {
+                const group = groups.find(({ items }) => items.includes(photo));
+
+                if (!group) {
+                    return;
+                }
+
+                const last = Math.max(-1, ...photo.ids.map((id) => rows.indexOf(id)));
+
+                if (last >= 0) {
+                    const y = Math.min(floor, top + last * ROW - view.top + 21);
+                    pen.beginPath();
+                    pen.moveTo(xOf(group.at), AXIS + 100);
+                    pen.lineTo(xOf(photo.at), top);
+                    y > top && pen.lineTo(xOf(photo.at), y);
+                    pen.stroke();
+                }
+            });
+        }
+
         function draw() {
             pen.setTransform(ratio, 0, 0, ratio, 0, 0);
             pen.fillStyle = colors.ground;
@@ -180,7 +284,7 @@
             for (let index = first; index < last; index++) {
                 const id = rows[index];
                 const life = lives[id];
-                const y = top + index * ROW - view.top + 25;
+                const y = top + index * ROW - view.top + 28;
                 const x0 = xOf(life.from);
                 const x1 = Math.max(x0 + 3, xOf(life.to));
 
@@ -219,34 +323,27 @@
                 const chosen = id === state.person;
                 pen.font = `${on || chosen ? 700 : 600} 14px ${font}`;
                 pen.fillStyle = colors['page-ink'];
-                pen.fillText(people[id].name, Math.max(8, Math.min(x0, width - pen.measureText(people[id].name).width - 8)), y - 11);
-                targets.push({ x0: Math.min(x0, width - 160), x1: Math.max(x1, x0 + 160), y0: y - 20, y1: y + 14, person: id });
+                pen.fillText(people[id].name, Math.max(8, Math.min(x0 + 13, width - pen.measureText(people[id].name).width - 8)), y - 12);
+                targets.push({ x0: Math.min(x0, width - 160), x1: Math.max(x1, x0 + 160), y0: y - 20, y1: y + 10, person: id });
 
+                // How long an event lasted.
                 eventsOf[id].forEach((event) => {
                     const from = xOf(event.from);
                     const to = xOf(event.to);
-                    const x = (from + to) / 2;
-                    const marked = state.picked && state.picked.event === event;
 
-                    if (event.kind === 'birth' || event.kind === 'death' || x < -10 || x > width + 10) {
-                        return;
-                    }
-
-                    if (to - from > 14) {
-                        pen.fillStyle = marked ? colors.select : colors.card;
-                        pen.globalAlpha = 0.55;
+                    if (to - from > ICON + 6 && state.icons.has(event.icon) && event.kind !== 'birth' && event.kind !== 'death') {
+                        pen.fillStyle = ICONS[event.icon][0];
                         pen.fillRect(from, y + 3, to - from, 3);
-                        pen.globalAlpha = 1;
                     }
+                });
 
-                    pen.fillStyle = marked ? colors.select : event.kind === 'marriage' ? colors.accent : colors.card;
-                    pen.strokeStyle = colors.ground;
-                    pen.lineWidth = 2;
-                    pen.beginPath();
-                    event.kind === 'home' ? pen.rect(x - 5, y - 0.5, 10, 10) : pen.arc(x, y + 4.5, marked ? 8 : 6.5, 0, 7);
-                    pen.fill();
-                    pen.stroke();
-                    targets.push({ x0: x - 11, x1: x + 11, y0: y - 6, y1: y + 16, person: id, event });
+                time.group(momentsOf[id].filter((item) => state.icons.has(item.icon)), view.scale, ICON).forEach((group) => {
+                    const x = xOf(group.at);
+
+                    if (x > -ICON && x < width + ICON) {
+                        drawMoment(x, y + 4.5, group.items);
+                        targets.push({ x0: x - 13, x1: x + 13, y0: y - 9, y1: y + 18, person: id, items: group.items });
+                    }
                 });
             }
 
@@ -256,7 +353,8 @@
             if (shownPhotos.length) {
                 pen.fillStyle = colors.ground;
                 pen.fillRect(0, AXIS, width, PHOTOS);
-                time.group(shownPhotos, view.scale, 82).forEach((group) => {
+                drawLinks(top, floor);
+                time.group(shownPhotos, view.scale, 90).forEach((group) => {
                     const x = xOf(group.at);
 
                     if (x < -90 || x > width + 90) {
@@ -264,33 +362,51 @@
                     }
 
                     const image = thumbnail(group.items[0]);
-                    const on = state.picked && state.picked.photos && state.picked.photos[0] === group.items[0];
-                    pen.fillStyle = on ? colors.select : colors.card;
-                    pen.fillRect(x - 38, AXIS + 6, 76, 72);
+                    const on = lit().some((photo) => group.items.includes(photo));
+                    const many = group.items.length > 1;
+
+                    // Several photos look like a pile.
+                    (many ? [6, 3, 0] : [0]).forEach((shift) => {
+                        pen.fillStyle = on ? colors.select : colors.card;
+                        pen.fillRect(x - 38 + shift, AXIS + 9 - shift, 76, 72);
+                        pen.strokeStyle = colors.ground;
+                        pen.lineWidth = 1;
+                        pen.strokeRect(x - 38 + shift, AXIS + 9 - shift, 76, 72);
+                    });
 
                     if (image) {
                         const fit = Math.max(68 / image.naturalWidth, 64 / image.naturalHeight);
                         const w = 68 / fit;
                         const h = 64 / fit;
-                        pen.drawImage(image, (image.naturalWidth - w) / 2, (image.naturalHeight - h) / 4, w, h, x - 34, AXIS + 10, 68, 64);
+                        pen.drawImage(image, (image.naturalWidth - w) / 2, (image.naturalHeight - h) / 4, w, h, x - 34, AXIS + 13, 68, 64);
                     }
 
-                    pen.fillStyle = colors.line;
-                    pen.fillRect(x - 0.5, AXIS + 78, 1, 10);
+                    pen.textAlign = 'center';
 
-                    if (group.items.length > 1) {
+                    if (many) {
                         pen.font = `700 12px ${font}`;
-                        const words = `+${group.items.length - 1}`;
-                        const wide = pen.measureText(words).width + 12;
-                        pen.fillStyle = colors.action;
-                        pen.fillRect(x + 38 - wide, AXIS + 56, wide, 22);
-                        pen.fillStyle = colors['action-ink'];
-                        pen.textAlign = 'center';
-                        pen.fillText(words, x + 38 - wide / 2, AXIS + 67.5);
-                        pen.textAlign = 'left';
+                        const words = `${group.items.length}`;
+                        const wide = pen.measureText(words).width + 30;
+                        pen.fillStyle = colors.select;
+                        pen.fillRect(x + 38 - wide, AXIS + 59, wide, 22);
+                        pen.strokeStyle = colors['select-ink'];
+                        pen.lineWidth = 1.5;
+                        pen.save();
+                        pen.translate(x + 41 - wide, AXIS + 62);
+                        pen.stroke(drawings.photo);
+                        pen.restore();
+                        pen.fillStyle = colors['select-ink'];
+                        pen.fillText(words, x + 38 - (wide - 18) / 2 + 1, AXIS + 70.5);
                     }
 
-                    targets.push({ x0: x - 40, x1: x + 40, y0: AXIS + 4, y1: AXIS + 84, photos: group.items });
+                    // Who is in the photo.
+                    const names = [...new Set(group.items.flatMap((photo) => photo.ids))].map(firstName);
+                    pen.font = `600 12.5px ${font}`;
+                    pen.fillStyle = colors['page-ink'];
+                    pen.fillText(clip(names.join(', '), 88), x, AXIS + 93);
+                    pen.textAlign = 'left';
+
+                    targets.push({ x0: x - 42, x1: x + 44, y0: AXIS + 2, y1: AXIS + 102, photos: group.items });
                 });
             }
 
@@ -438,7 +554,7 @@
             return [event.clientX - box.left, event.clientY - box.top];
         };
         const under = (x, y) => targets.filter((target) => x >= target.x0 && x <= target.x1 && y >= target.y0 && y <= target.y1)
-            .sort((a, b) => Boolean(a.weak) - Boolean(b.weak) || Boolean(b.event) - Boolean(a.event) || (a.x1 - a.x0) - (b.x1 - b.x0))[0];
+            .sort((a, b) => Boolean(a.weak) - Boolean(b.weak) || Boolean(b.items) - Boolean(a.items) || (a.x1 - a.x0) - (b.x1 - b.x0))[0];
 
         canvas.addEventListener('pointerdown', (event) => {
             canvas.setPointerCapture(event.pointerId);
@@ -449,7 +565,7 @@
             const at = local(event);
 
             if (!pointers.has(event.pointerId)) {
-                canvas.style.cursor = under(...at) ? 'pointer' : '';
+                hover(under(...at), ...at);
 
                 return;
             }
@@ -473,6 +589,38 @@
                 zoom(wide(after) / wide(before), middle(after));
             }
         });
+
+        const tip = byId('bonsai-tip');
+
+        function hover(target, x, y) {
+            canvas.style.cursor = target ? 'pointer' : '';
+            const before = state.hover;
+            const found = target && (target.photos || (target.items && target.items.filter((item) => item.icon === 'photo')));
+            state.hover = found && found.length ? found : null;
+            (before !== state.hover) && wake();
+            const items = target && (target.items || target.photos);
+            tip.hidden = !items;
+
+            if (items) {
+                tip.replaceChildren(...items.slice(0, 6).map((item) => element('span', {}, iconOf(item.icon), describe(item, target.person))),
+                    ...(items.length > 6 ? [element('span', { textContent: text.more.replace('{count}', items.length - 6) })] : []));
+                tip.style.left = `${Math.max(8, Math.min(x + 14, width - tip.offsetWidth - 8))}px`;
+                tip.style.top = `${y + 20 + tip.offsetHeight > height ? y - tip.offsetHeight - 12 : y + 20}px`;
+            }
+        }
+
+        canvas.addEventListener('pointerleave', () => hover(null));
+
+        /** "Marriage · June 1926 · with Otto" */
+        function describe(item, person) {
+            if (item.icon === 'photo') {
+                return [item.ids.map(firstName).join(', ') || item.label, item.date].join(' · ');
+            }
+
+            const others = [...sharing.get(item.fact)].filter((id) => id !== person).map((id) => people[id].name);
+
+            return [item.label, ...others, item.date, item.place.split(', ')[0]].filter(Boolean).join(' · ');
+        }
 
         const release = (event) => {
             const at = pointers.get(event.pointerId);
@@ -508,6 +656,7 @@
                 '+': () => zoom(1.5),
                 '=': () => zoom(1.5),
                 '-': () => zoom(1 / 1.5),
+                Escape: () => pick(null, null),
                 Enter: () => pick(undefined, Math.floor(yearOf(width / 2))),
             };
 
@@ -523,9 +672,28 @@
         /* Panel */
 
         function pick(target, year) {
-            state.picked = target || null;
-            state.year = target && target.weak ? null : target && target.event ? Math.floor((target.event.from + target.event.to) / 2)
-                : target && target.photos ? Math.floor(target.photos[0].at) : target && target.history ? Math.floor(target.history.from) : year;
+            tip.hidden = true;
+            state.picked = target ? { ...target } : null;
+            const items = target && (target.items || target.photos);
+            state.year = target && target.weak ? null : items ? Math.floor(items[0].at) : target && target.history ? Math.floor(target.history.from) : year;
+            const pictures = items ? items.filter((item) => item.icon === 'photo') : [];
+
+            if (state.picked && pictures.length) {
+                state.picked.photos = pictures;
+            }
+
+            // From the row of photos: its people come first. From the life of somebody: nothing moves.
+            const front = target && target.photos ? [...new Set(pictures.flatMap((photo) => photo.ids))] : target && target.items && state.front ? state.front : null;
+            const moved = String(front) !== String(state.front);
+            state.front = front;
+            state.photo = null;
+            state.hover = null;
+            drawTray(pictures);
+
+            if (moved) {
+                refresh();
+                front && fly(view.from, view.scale, 0);
+            }
 
             if (target && target.weak) {
                 // The name at the edge brings the life into view.
@@ -534,6 +702,30 @@
             }
 
             drawPanel();
+            wake();
+        }
+
+        /** The photos in full, side by side, each with the names of its people. */
+        function drawTray(list) {
+            const tray = byId('bonsai-tray');
+            tray.hidden = !list.length;
+            tray.replaceChildren(...(list.length ? [
+                element('header', {}, element('strong', { textContent: list.length > 1 ? text.count.replace('{count}', list.length) : list[0].date }), element('button', { type: 'button', className: 'bonsai-link', textContent: text.close, onclick: () => pick(null, null) })),
+                element('div', {}, ...list.map((photo) => {
+                    const card = element('figure', { onmouseenter: () => point(photo), onmouseleave: () => point(null) },
+                        element('a', { href: photo.url, title: text.open }, element('img', { src: photo.thumb, alt: photo.label })),
+                        element('figcaption', {},
+                            photo.ids.length ? element('strong', {}, ...photo.ids.flatMap((id, position) => [position ? ', ' : null, personLink(id)])) : element('strong', { textContent: photo.label }),
+                            element('span', { textContent: photo.ids.length ? [photo.label, photo.date].join(' · ') : photo.date })));
+                    card.addEventListener('focusin', () => point(photo));
+
+                    return card;
+                })),
+            ] : []));
+        }
+
+        function point(photo) {
+            state.photo = photo;
             wake();
         }
 
@@ -546,18 +738,21 @@
         }
 
         function lifeList(id) {
-            return element('ul', { className: 'bonsai-list bonsai-place-events' }, ...eventsOf[id].map((event) => {
-                const age = lives[id].sure[0] ? Math.floor((event.from + event.to) / 2 - lives[id].from) : 0;
+            const chosen = (state.picked && state.picked.items) || [];
 
-                return element('li', {},
-                    element('span', { className: 'bonsai-muted', textContent: event.date }),
-                    element('strong', { textContent: event.label }),
-                    element('span', { textContent: [event.place.split(', ')[0], age > 0 && event.kind !== 'birth' && text.age.replace('{age}', age)].filter(Boolean).join(' · ') }));
+            return element('ul', { className: 'bonsai-list bonsai-place-events bonsai-moments' }, ...momentsOf[id].map((item) => {
+                const age = lives[id].sure[0] ? Math.floor(item.at - lives[id].from) : 0;
+                const others = item.icon === 'photo' ? [] : [...sharing.get(item.fact)].filter((other) => other !== id).map((other) => people[other].name);
+
+                return element('li', { className: chosen.includes(item) ? 'bonsai-chosen' : '' },
+                    element('span', { className: 'bonsai-muted', textContent: item.date }),
+                    element('strong', {}, iconOf(item.icon), item.icon === 'photo' ? element('a', { href: item.url }, element('img', { src: item.thumb, alt: item.label, loading: 'lazy' })) : item.label),
+                    element('span', { textContent: [...others, (item.place || '').split(', ')[0], age > 0 && item.kind !== 'birth' && text.age.replace('{age}', age)].filter(Boolean).join(' · ') }));
             }));
         }
 
         function photoList(list) {
-            return element('div', { className: 'bonsai-photos' }, ...list.slice(0, 8).map((photo) => element('figure', { className: 'bonsai-print' },
+            return element('div', { className: 'bonsai-photos' }, ...list.map((photo) => element('figure', { className: 'bonsai-print' },
                 element('a', { href: photo.url }, element('img', { src: photo.thumb, alt: photo.label, loading: 'lazy' })),
                 element('figcaption', { textContent: `${photo.label} · ${photo.date}` }))));
         }
@@ -566,8 +761,11 @@
             const { picked, year } = state;
             const parts = [];
 
-            if (picked && picked.photos) {
-                parts.push(element('h2', { textContent: text.photos }), photoList(picked.photos));
+            if (picked && picked.photos && picked.person === undefined) {
+                const ids = [...new Set(picked.photos.flatMap((photo) => photo.ids))];
+                parts.push(element('h2', { textContent: text.onPhoto }), ids.length
+                    ? element('ul', { className: 'bonsai-list' }, ...ids.map((id) => element('li', {}, personLink(id), element('span', { className: 'bonsai-muted', textContent: lives[id] && lives[id].sure[0] ? text.age.replace('{age}', Math.max(0, Math.floor(picked.photos[0].at - lives[id].from))) : '' }))))
+                    : element('p', { textContent: picked.photos[0].label }));
             } else if (picked && picked.history) {
                 parts.push(element('h2', { textContent: picked.history.label }), element('p', { textContent: `${picked.history.region} · ${yearsText(picked.history)}` }));
             } else if (picked && picked.person !== undefined) {
@@ -594,12 +792,14 @@
 
             panel.replaceChildren(...parts.filter(Boolean));
             panel.scrollTop = 0;
+            panel.querySelector('.bonsai-chosen')?.scrollIntoView({ block: 'nearest' });
         }
 
         /* Settings */
 
         function choose(id, who) {
-            Object.assign(state, { person: id, who, picked: null, year: null });
+            Object.assign(state, { person: id, who, picked: null, year: null, front: null, photo: null });
+            drawTray([]);
             const labels = [...byId('bonsai-scope').querySelectorAll('label')].slice(1);
             labels.forEach((label) => { label.hidden = false; });
             labels[0].querySelector('span').textContent = people[id].name;
@@ -610,15 +810,20 @@
         }
 
         byId('bonsai-regions').append(...regions.map((region) => element('label', {}, element('input', { type: 'checkbox', value: region.id }), element('span', { textContent: region.label }))));
+        byId('bonsai-icons').append(...Object.keys(settings.icons).map((icon) => element('label', {}, element('input', { type: 'checkbox', value: icon, checked: true }), element('span', {}, iconOf(icon), settings.icons[icon]))));
         byId('bonsai-layers').addEventListener('submit', (event) => event.preventDefault());
         byId('bonsai-layers').addEventListener('change', ({ target }) => {
             if (target.name === 'who') {
-                Object.assign(state, { who: target.value, picked: null, year: null });
+                Object.assign(state, { who: target.value, picked: null, year: null, front: null, photo: null });
+                drawTray([]);
                 refresh();
                 fit();
             } else if (target.closest('#bonsai-regions')) {
                 state.regions = new Set([...byId('bonsai-regions').querySelectorAll('input:checked')].map((input) => input.value));
                 refresh();
+            } else if (target.closest('#bonsai-icons')) {
+                state.icons = new Set([...byId('bonsai-icons').querySelectorAll('input:checked')].map((input) => input.value));
+                wake();
             } else if (target.id === 'bonsai-lived') {
                 refresh();
             }
@@ -651,7 +856,7 @@
         });
         document.addEventListener('click', (event) => {
             event.target.closest('.bonsai-search') || (results.hidden = true);
-            event.target.closest('#bonsai-history') || (byId('bonsai-history').open = false);
+            ['bonsai-history', 'bonsai-marks'].forEach((id) => event.target.closest(`#${id}`) || (byId(id).open = false));
         });
 
         refresh();

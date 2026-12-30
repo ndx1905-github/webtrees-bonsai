@@ -187,6 +187,23 @@
 .bonsai-layers .bonsai-tick input { position: static; flex: none; width: 20px; height: 20px; opacity: 1; accent-color: var(--action); }
 .bonsai-history fieldset { margin-top: .5rem; }
 .bonsai-history label input:checked + span { background: var(--action); border-color: var(--action); color: var(--action-ink); }
+.bonsai-moment { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--card); vertical-align: middle; }
+.bonsai-moment svg { width: 14px; height: 14px; }
+.bonsai-history .bonsai-moment { margin-right: .5rem; }
+.bonsai-tip { position: absolute; z-index: 4; max-width: 22rem; margin: 0; padding: .5rem .75rem; background: var(--card); color: var(--ink); box-shadow: 0 6px 18px rgb(0 0 0 / .35); font-size: .92rem; pointer-events: none; }
+.bonsai-tip span { display: flex; align-items: center; gap: .5rem; padding: .12rem 0; }
+.bonsai-tray { position: absolute; z-index: 5; right: 0; bottom: 0; left: 0; padding: .6rem 1rem .9rem; background: var(--card); color: var(--ink); box-shadow: 0 -8px 24px rgb(0 0 0 / .35); }
+.bonsai-tray header { display: flex; justify-content: space-between; margin-bottom: .5rem; }
+.bonsai-tray > div { display: flex; gap: 1.2rem; overflow-x: auto; }
+.bonsai-tray figure { flex: none; max-width: 20rem; margin: 0; }
+.bonsai-tray img { display: block; height: min(14rem, 30vh); max-width: 20rem; object-fit: contain; }
+.bonsai-tray figure:hover img { outline: 3px solid var(--select); outline-offset: -3px; }
+.bonsai-tray figcaption { width: 0; min-width: 100%; margin-top: .35rem; font-size: .92rem; line-height: 1.4; }
+.bonsai-tray figcaption strong, .bonsai-tray figcaption span { display: block; }
+.bonsai-tray a { color: inherit; }
+.bonsai-moments strong { display: flex; align-items: center; gap: .55rem; }
+.bonsai-moments img { display: block; max-width: 100%; height: 4.5rem; }
+.bonsai-moments .bonsai-chosen { box-shadow: -.75rem 0 0 -.4rem var(--action); }
 .bonsai-time-status { top: auto; left: .75rem; }
 .bonsai-time-zoom { top: 3rem; }
 

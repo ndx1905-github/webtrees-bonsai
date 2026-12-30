@@ -60,6 +60,7 @@ final class TimelinePresenter
         return [
             'fact'  => $fact->id(),
             'kind'  => People::kind($fact),
+            'icon'  => People::icon($fact),
             'label' => People::plain($fact->label()) . ($value === '' ? '' : ' · ' . $value),
             'place' => $fact->place()->gedcomName(),
         ] + self::when($fact->date());

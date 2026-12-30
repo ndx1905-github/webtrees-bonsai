@@ -16,14 +16,31 @@ use Fisharebest\Webtrees\Tree;
  * @var Tree         $tree
  */
 
+$icons = [
+    'birth'    => I18N::translate('Birth'),
+    'marriage' => I18N::translate('Marriage'),
+    'divorce'  => I18N::translate('Divorce'),
+    'photo'    => I18N::translate('Photo'),
+    'home'     => I18N::translate('Residence'),
+    'travel'   => I18N::translate('Departure or arrival'),
+    'school'   => I18N::translate('Education'),
+    'work'     => I18N::translate('Occupation'),
+    'military' => I18N::translate('Military service'),
+    'other'    => I18N::translate('Other event'),
+    'death'    => I18N::translate('Death'),
+];
+
 $settings = [
     'data'     => route(TimelineData::class, ['tree' => $tree->name()]),
     'history'  => $module->assetUrl('data/history.json'),
     'language' => I18N::languageTag(),
     'person'   => $person,
+    'icons'    => $icons,
     'text'     => [
         'age'       => I18N::translate('%s years old', '{age}'),
         'alive'     => I18N::translate('In the family'),
+        'close'     => I18N::translate('Close'),
+        'count'     => I18N::translate('Photos: %s', '{count}'),
         'history'   => I18N::translate('In the world'),
         'inYear'    => I18N::translate('In %s', '{year}'),
         'loadError' => I18N::translate('The timeline could not be loaded. Reload the page to try again.'),
@@ -33,7 +50,9 @@ $settings = [
         'nothing'   => I18N::translate('Nothing to show with these settings.'),
         'people'    => I18N::translate('People: %s', '{count}'),
         'photos'    => I18N::translate('Photos'),
+        'open'      => I18N::translate('Open the photo'),
         'start'     => I18N::translate('Click a life, an event, a photo or any year.'),
+        'onPhoto'   => I18N::translate('In the photo'),
         'undated'   => I18N::translate('without a date: %s', '{count}'),
     ],
 ];
@@ -60,6 +79,10 @@ $scopes = [
                 <label hidden><input type="radio" name="who" value="<?= $value ?>"><span><?= $label ?></span></label>
             <?php endforeach ?>
         </fieldset>
+        <details class="bonsai-history" id="bonsai-marks">
+            <summary><?= I18N::translate('Icons') ?></summary>
+            <div><fieldset id="bonsai-icons"><legend class="bonsai-hidden"><?= I18N::translate('Icons') ?></legend></fieldset></div>
+        </details>
         <details class="bonsai-history" id="bonsai-history">
             <summary><?= I18N::translate('History') ?> <span id="bonsai-history-count"></span></summary>
             <div>
@@ -76,6 +99,8 @@ $scopes = [
     <div class="bonsai-stage">
         <main id="content" class="bonsai-canvas">
             <canvas id="bonsai-view" tabindex="0" role="img" aria-label="<?= I18N::translate('Timeline. Use the arrow keys to move, plus and minus to zoom, Enter to read about the year in the middle.') ?>"></canvas>
+            <p id="bonsai-tip" class="bonsai-tip" aria-hidden="true" hidden></p>
+            <section id="bonsai-tray" class="bonsai-tray" aria-label="<?= I18N::translate('Photos') ?>" hidden></section>
             <p id="bonsai-status" class="bonsai-status bonsai-time-status" role="status"><?= I18N::translate('Loading the timeline…') ?></p>
             <div class="bonsai-zoom bonsai-time-zoom">
                 <button type="button" data-zoom="in" title="<?= I18N::translate('Zoom in') ?>" aria-label="<?= I18N::translate('Zoom in') ?>"><?= $icon('M10 3V17M3 10H17') ?></button>

@@ -302,4 +302,11 @@ return [
     'What happened' => 'Ce qui s’est passé',
     'Arrival at the regiment' => 'Arrivée au régiment',
     'Note, and where this comes from' => 'Note et provenance de l’information',
+    'Photos: %s' => 'Photos : %s',
+    'Close' => 'Fermer',
+    'In the photo' => 'Sur la photo',
+    'Open the photo' => 'Ouvrir la photo',
+    'Departure or arrival' => 'Départ ou arrivée',
+    'Other event' => 'Autre événement',
+    'Icons' => 'Icônes',
 ];

@@ -32,6 +32,15 @@ final class People
         'DEAT' => 'death', 'BURI' => 'death', 'CREM' => 'death',
     ];
 
+    /** What the icon of the timeline shows. */
+    private const array ICONS = [
+        'BIRT' => 'birth', 'BAPM' => 'birth', 'CHR' => 'birth', 'ADOP' => 'birth',
+        'MARR' => 'marriage', 'MARB' => 'marriage', 'ENGA' => 'marriage', 'DIV' => 'divorce', 'DIVF' => 'divorce', 'ANUL' => 'divorce',
+        'RESI' => 'home', 'CENS' => 'home', 'PROP' => 'home', 'EMIG' => 'travel', 'IMMI' => 'travel', 'NATU' => 'travel',
+        'EDUC' => 'school', 'GRAD' => 'school', 'OCCU' => 'work', 'RETI' => 'work', '_MILT' => 'military', '_MILI' => 'military',
+        'DEAT' => 'death', 'BURI' => 'death', 'CREM' => 'death',
+    ];
+
     /**
      * @return Collection<int,Individual>
      */
@@ -76,6 +85,11 @@ final class People
     public static function kind(Fact $fact): string
     {
         return self::KINDS[explode(':', $fact->tag())[1] ?? ''] ?? 'other';
+    }
+
+    public static function icon(Fact $fact): string
+    {
+        return self::ICONS[explode(':', $fact->tag())[1] ?? ''] ?? 'other';
     }
 
     /** Text without HTML. */
