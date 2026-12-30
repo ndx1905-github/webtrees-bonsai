@@ -179,6 +179,17 @@
 .bonsai-link[aria-pressed=true] { text-decoration: none; font-weight: 800; }
 .bonsai-map-panel .bonsai-list li > .bonsai-link { flex: 1 1 0; min-height: 32px; }
 
+/* Timeline */
+.bonsai-history { position: relative; }
+.bonsai-history summary { min-height: 44px; padding: .55rem 1rem; border: 1px solid currentcolor; border-radius: var(--radius); font-weight: 600; line-height: 1.5; cursor: pointer; }
+.bonsai-history > div { position: absolute; z-index: 6; top: 50px; left: 0; width: min(30rem, 88vw); padding: 1rem; background: var(--card); color: var(--ink); box-shadow: 0 10px 24px rgb(0 0 0 / .3); }
+.bonsai-layers .bonsai-tick { display: flex; align-items: center; gap: .6rem; min-height: 44px; font-weight: 600; cursor: pointer; }
+.bonsai-layers .bonsai-tick input { position: static; flex: none; width: 20px; height: 20px; opacity: 1; accent-color: var(--action); }
+.bonsai-history fieldset { margin-top: .5rem; }
+.bonsai-history label input:checked + span { background: var(--action); border-color: var(--action); color: var(--action-ink); }
+.bonsai-time-status { top: auto; left: .75rem; }
+.bonsai-time-zoom { top: 3rem; }
+
 /* Photos */
 .bonsai-library, .bonsai-photo { max-width: 80rem; margin: 0 auto; padding: .5rem 1.5rem 6rem; }
 .bonsai-library-head, .bonsai-photo-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
@@ -324,7 +335,7 @@ button.bonsai-face { touch-action: none; }
 }
 
 @media (max-width: 40rem) {
-    .bonsai-layers fieldset { flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; }
+    .bonsai-layers > fieldset { flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; }
     .bonsai-layers label { flex: none; }
     .bonsai-events li { grid-template-columns: minmax(0, 1fr) auto; }
     .bonsai-events li > div { grid-column: 1 / -1; order: 3; }

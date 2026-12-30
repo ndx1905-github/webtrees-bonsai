@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Bonsai;
 
-use Bonsai\Http\PersonPage;
 use Bonsai\Http\PhotoPage;
 use Fisharebest\Webtrees\DB;
 use Fisharebest\Webtrees\Fact;
-use Fisharebest\Webtrees\Individual;
-use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Tree;
 
 use function array_key_exists;
@@ -18,8 +15,6 @@ use function count;
 use function explode;
 use function html_entity_decode;
 use function mb_substr;
-use function strip_tags;
-use function trim;
 
 use const ENT_HTML5;
 use const ENT_QUOTES;
@@ -29,13 +24,6 @@ use const ENT_QUOTES;
  */
 final class MapPresenter
 {
-    private const array KINDS = [
-        'BIRT' => 'birth', 'BAPM' => 'birth', 'CHR' => 'birth', 'ADOP' => 'birth',
-        'MARR' => 'marriage', 'MARB' => 'marriage', 'ENGA' => 'marriage', 'DIV' => 'marriage',
-        'RESI' => 'home', 'CENS' => 'home', 'EMIG' => 'home', 'IMMI' => 'home', 'NATU' => 'home',
-        'DEAT' => 'death', 'BURI' => 'death', 'CREM' => 'death',
-    ];
-
     /** @var array<string,int> Position of each place in the list */
     private array $positions = [];
 
@@ -57,17 +45,8 @@ final class MapPresenter
         $people = [];
         $events = [];
 
-        $individuals = DB::table('individuals')
-            ->where('i_file', '=', $this->tree->id())
-            ->orderBy('i_id')
-            ->select(['individuals.*'])
-            ->get()
-            ->map(Registry::individualFactory()->mapper($this->tree))
-            ->filter(static fn (Individual $person): bool => $person->canShow())
-            ->values();
-
-        foreach ($individuals as $index => $person) {
-            $people[] = $this->person($person);
+        foreach (People::visible($this->tree) as $index => $person) {
+            $people[] = People::describe($person);
 
             foreach ((new PersonPresenter($person))->events() as $fact) {
                 if ($fact->place()->gedcomName() !== '') {
@@ -111,42 +90,15 @@ final class MapPresenter
     /**
      * @return array<string,mixed>
      */
-    private function person(Individual $person): array
-    {
-        $parents = [];
-
-        foreach ($person->childFamilies() as $family) {
-            if (ChildLink::of($person, $family) !== ChildLink::Foster) {
-                foreach ($family->spouses() as $parent) {
-                    $parents[] = $parent->xref();
-                }
-            }
-        }
-
-        return [
-            'id'      => $person->xref(),
-            'name'    => self::plain($person->fullName()),
-            'life'    => self::plain((new PersonPresenter($person))->lifespan()),
-            'birth'   => $person->getBirthDate()->isOK() ? $person->getBirthDate()->gregorianYear() : 0,
-            'death'   => $person->getDeathDate()->isOK() ? $person->getDeathDate()->gregorianYear() : 0,
-            'url'     => PersonPage::url($person),
-            'parents' => $parents,
-        ];
-    }
-
-    /**
-     * @return array<string,mixed>
-     */
     private function event(Fact $fact): array
     {
         $date = $fact->date();
-        $tag  = explode(':', $fact->tag())[1] ?? '';
 
         return [
             'fact'  => $fact->id(),
-            'kind'  => self::KINDS[$tag] ?? 'other',
-            'label' => self::plain($fact->label()),
-            'date'  => $date->isOK() ? self::plain($date->display()) : '',
+            'kind'  => People::kind($fact),
+            'label' => People::plain($fact->label()),
+            'date'  => $date->isOK() ? People::plain($date->display()) : '',
             'year'  => $date->isOK() ? $date->minimumDate()->year() : 0,
             'end'   => $date->isOK() ? $date->maximumDate()->year() : 0,
             'day'   => $date->isOK() ? $date->minimumJulianDay() : 0,
@@ -197,10 +149,5 @@ final class MapPresenter
         }
 
         return $position;
-    }
-
-    private static function plain(string $html): string
-    {
-        return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
     }
 }

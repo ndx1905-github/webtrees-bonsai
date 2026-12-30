@@ -262,6 +262,35 @@ test('map', () => {
     assert.deepStrictEqual([[...lineage(people, 0, 'parents')], [...lineage(people, 1, 'children')]], [[0, 1, 2], [1, 0]]);
 });
 
+test('timeline', () => {
+    const { toYear, readMonth, lifeOf, step, group, closeFamily, stays, during, plain } = require('../resources/js/time.js').BonsaiTime;
+    assert.ok(Math.abs(toYear(2451544.5) - 2000) < 1e-9 && Math.floor(toYear(2415021)) === 1900);
+    assert.ok(Math.abs(readMonth('1914-07') - 1914.54) < 0.01);
+
+    const event = (kind, year, place = '') => ({ kind, from: year, to: year + 0.5, place });
+    assert.deepStrictEqual(lifeOf({ dead: false }, [event('birth', 1950)], 2000), { from: 1950, to: 2000, sure: [true, true] });
+    assert.deepStrictEqual(lifeOf({ dead: true }, [event('home', 1850), event('home', 1870)], 2000), { from: 1850, to: 1870.5, sure: [false, false] });
+    assert.strictEqual(lifeOf({ dead: true }, [], 2000), null);
+    assert.deepStrictEqual([0.5, 5, 90].map((scale) => step(scale)), [100, 20, 1]);
+    assert.deepStrictEqual(group([{ at: 1 }, { at: 2 }, { at: 9 }], 10, 30).map(({ items }) => items.length), [2, 1]);
+
+    const people = [['A', ['P'], ['W']], ['B', ['P'], []], ['P', [], []], ['W', [], ['A']], ['C', ['A', 'W'], []], ['X', [], []]].map(([id, parents, partners]) => ({ id, parents, partners }));
+    assert.deepStrictEqual([...closeFamily(people, 0)].sort(), [0, 1, 2, 3, 4]);
+
+    const history = require('../resources/data/history.json');
+    history.forEach((region) => region.events.forEach(([from, to, words]) => {
+        assert.match(from, /^\d{4}-(0[1-9]|1[0-2])$/);
+        assert.ok(to === '' || to > from, words.en);
+        assert.ok(words.en && words.fr);
+    }));
+    const regions = history.map((region) => ({ ...region, plain: new Set(region.places.map(plain)) }));
+    // Born in Bergen, some years in Toronto, then back in Europe.
+    const periods = stays([event('birth', 1900, 'Bergen, Norway'), event('home', 1925, 'Toronto, Canada'), event('home', 1931, 'Ghent, Belgium')], { from: 1900, to: 1970 }, regions);
+    assert.deepStrictEqual([...periods.keys()].sort(), ['canada', 'europe']);
+    assert.deepStrictEqual(periods.get('canada'), [[1925, 1931]]);
+    assert.deepStrictEqual([during(periods.get('canada'), 1917.9, 1917.9), during(periods.get('canada'), 1926, 1926)], [false, true]);
+});
+
 test('one color for each family name', () => {
     const { rankNames, assignColors, usualSpelling } = require('../resources/js/names.js').BonsaiNames;
     const nameOf = (person) => person.surname;

@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\BonsaiModule;
+use Bonsai\Http\TimelineData;
+use Bonsai\Http\TimelinePage;
+use Bonsai\Style;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Tree;
+
+/**
+ * @var BonsaiModule $module
+ * @var string       $person
+ * @var Style        $style
+ * @var Tree         $tree
+ */
+
+$settings = [
+    'data'     => route(TimelineData::class, ['tree' => $tree->name()]),
+    'history'  => $module->assetUrl('data/history.json'),
+    'language' => I18N::languageTag(),
+    'person'   => $person,
+    'text'     => [
+        'age'       => I18N::translate('%s years old', '{age}'),
+        'alive'     => I18N::translate('In the family'),
+        'history'   => I18N::translate('In the world'),
+        'inYear'    => I18N::translate('In %s', '{year}'),
+        'loadError' => I18N::translate('The timeline could not be loaded. Reload the page to try again.'),
+        'more'      => I18N::translate('and %s more', '{count}'),
+        'nobody'    => I18N::translate('Nobody found'),
+        'noOne'     => I18N::translate('Nobody of this selection was alive.'),
+        'nothing'   => I18N::translate('Nothing to show with these settings.'),
+        'people'    => I18N::translate('People: %s', '{count}'),
+        'photos'    => I18N::translate('Photos'),
+        'start'     => I18N::translate('Click a life, an event, a photo or any year.'),
+        'undated'   => I18N::translate('without a date: %s', '{count}'),
+    ],
+];
+
+$icon = static fn (string $path): string =>
+    '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="' . $path . '"/></svg>';
+
+$scopes = [
+    'person'   => I18N::translate('This person only'),
+    'close'    => I18N::translate('And their close family'),
+    'parents'  => I18N::translate('And their ancestors'),
+    'children' => I18N::translate('And their descendants'),
+];
+
+?>
+<div class="bonsai-screen" id="bonsai-timeline" data-settings="<?= e(json_encode($settings, JSON_THROW_ON_ERROR)) ?>">
+    <?= view($module->name() . '::header', ['current' => 'timeline', 'person' => null, 'style' => $style, 'tree' => $tree, 'url' => route(TimelinePage::class, ['tree' => $tree->name()])]) ?>
+
+    <form class="bonsai-layers" id="bonsai-layers">
+        <fieldset id="bonsai-scope">
+            <legend><?= I18N::translate('Who') ?></legend>
+            <label><input type="radio" name="who" value="all" checked><span><?= I18N::translate('The whole family') ?></span></label>
+            <?php foreach ($scopes as $value => $label) : ?>
+                <label hidden><input type="radio" name="who" value="<?= $value ?>"><span><?= $label ?></span></label>
+            <?php endforeach ?>
+        </fieldset>
+        <details class="bonsai-history" id="bonsai-history">
+            <summary><?= I18N::translate('History') ?> <span id="bonsai-history-count"></span></summary>
+            <div>
+                <label class="bonsai-tick"><input type="checkbox" id="bonsai-lived" checked> <?= I18N::translate('Only the years when the family lived there') ?></label>
+                <fieldset id="bonsai-regions"><legend class="bonsai-hidden"><?= I18N::translate('Countries') ?></legend></fieldset>
+            </div>
+        </details>
+        <div class="bonsai-search">
+            <input type="search" id="bonsai-search" autocomplete="off" aria-label="<?= I18N::translate('Find a person') ?>" placeholder="<?= I18N::translate('Find a person') ?>">
+            <div id="bonsai-results" class="bonsai-results" hidden></div>
+        </div>
+    </form>
+
+    <div class="bonsai-stage">
+        <main id="content" class="bonsai-canvas">
+            <canvas id="bonsai-view" tabindex="0" role="img" aria-label="<?= I18N::translate('Timeline. Use the arrow keys to move, plus and minus to zoom, Enter to read about the year in the middle.') ?>"></canvas>
+            <p id="bonsai-status" class="bonsai-status bonsai-time-status" role="status"><?= I18N::translate('Loading the timeline…') ?></p>
+            <div class="bonsai-zoom bonsai-time-zoom">
+                <button type="button" data-zoom="in" title="<?= I18N::translate('Zoom in') ?>" aria-label="<?= I18N::translate('Zoom in') ?>"><?= $icon('M10 3V17M3 10H17') ?></button>
+                <button type="button" data-zoom="out" title="<?= I18N::translate('Zoom out') ?>" aria-label="<?= I18N::translate('Zoom out') ?>"><?= $icon('M3 10H17') ?></button>
+                <button type="button" data-zoom="all" title="<?= I18N::translate('The whole period') ?>" aria-label="<?= I18N::translate('The whole period') ?>"><?= $icon('M3 8V3H8M12 3H17V8M17 12V17H12M8 17H3V12') ?></button>
+            </div>
+        </main>
+        <aside id="bonsai-panel" class="bonsai-panel bonsai-map-panel" aria-label="<?= I18N::translate('Details') ?>"></aside>
+    </div>
+</div>
+<script src="<?= e($module->assetUrl('js/common.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/geo.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/time.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/timeline.js')) ?>"></script>

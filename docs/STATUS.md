@@ -35,6 +35,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.6.3: brothers and sisters who stood on the other side of the close relatives than their parents move below them.
 - 0.7.0: writing from the page of a person: biographical notes, events (also marriages and divorces), photos linked to the person. What an editor writes waits for a moderator, as set in webtrees; both see it. `PersonEditor` is the only class that writes about people.
 - 0.7.1: children without a partner no longer stand on the other side of the close relatives than their parents, also in trees of several hundred people. Married children may, when the family of their partner is on that side.
+- 0.8.0: timeline: the whole family, one person, their close family, ancestors or descendants; dated photos; events; history by country, by default only for the countries and the years where the people shown lived; everybody alive in a given year, with their age.
 
 ## Good to know
 
@@ -53,7 +54,7 @@ Never write personal data, site addresses or credentials in this file.
 ## Next
 
 1. Photos: create a person who is not in the tree yet from a photo. TIFF files.
-2. Timelines, then military journeys.
+2. Military journeys.
 3. Installable release (zip).
 
 ## Decisions
@@ -62,4 +63,4 @@ Never write personal data, site addresses or credentials in this file.
 - Members only: Bonsai shows nothing to visitors.
 - Everything in this repository is in English. Interface texts are translated, French first.
 - Tests and screenshots only use the invented family of `tests/fixtures`.
-- Regions for historical events will be a setting of each site, with no built-in default.
+- History (`resources/data/history.json`) follows the places of the family found in webtrees. There is no built-in choice of countries.

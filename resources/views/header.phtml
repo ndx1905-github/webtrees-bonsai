@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Bonsai\Http\MapPage;
 use Bonsai\Http\PhotosPage;
 use Bonsai\Http\StyleAction;
+use Bonsai\Http\TimelinePage;
 use Bonsai\Http\TreePage;
 use Bonsai\Style;
 use Fisharebest\Webtrees\Auth;
@@ -28,6 +29,7 @@ use Fisharebest\Webtrees\Tree;
     <nav aria-label="<?= I18N::translate('Views') ?>">
         <a href="<?= e(route(TreePage::class, ['tree' => $tree->name()] + ($person === null ? [] : ['person' => $person->xref()]))) ?>" <?= $current === 'tree' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Tree') ?></a>
         <a href="<?= e(route(PhotosPage::class, ['tree' => $tree->name()])) ?>" <?= $current === 'photos' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Photos') ?></a>
+        <a href="<?= e(route(TimelinePage::class, ['tree' => $tree->name()] + ($person === null ? [] : ['person' => $person->xref()]))) ?>" <?= $current === 'timeline' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Timeline') ?></a>
         <a href="<?= e(route(MapPage::class, ['tree' => $tree->name()] + ($person === null ? [] : ['person' => $person->xref()]))) ?>" <?= $current === 'map' ? 'aria-current="page"' : '' ?>><?= I18N::translate('Places') ?></a>
         <?php if ($tree->hasPendingEdit() && Auth::isModerator($tree)) : ?>
             <a class="bonsai-moderate" href="<?= e(route(PendingChanges::class, ['tree' => $tree->name(), 'url' => $url])) ?>"><?= I18N::translate('Changes to approve') ?></a>

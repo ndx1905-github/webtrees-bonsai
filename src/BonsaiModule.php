@@ -18,6 +18,8 @@ use Bonsai\Http\PhotosPage;
 use Bonsai\Http\PhotoUpload;
 use Bonsai\Http\PlaceSuggestions;
 use Bonsai\Http\StyleAction;
+use Bonsai\Http\TimelineData;
+use Bonsai\Http\TimelinePage;
 use Bonsai\Http\TreeData;
 use Bonsai\Http\TreePage;
 use Fisharebest\Webtrees\Auth;
@@ -52,7 +54,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.7.1';
+    public const string VERSION = '0.8.0';
 
     public function boot(): void
     {
@@ -95,6 +97,14 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
 
         $routes
             ->get(PhotoPage::class, '/tree/{tree}/bonsai/photo/{xref}', new PhotoPage($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(TimelinePage::class, '/tree/{tree}/bonsai/timeline', new TimelinePage($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(TimelineData::class, '/tree/{tree}/bonsai/timeline/data', new TimelineData($this))
             ->extras($members_only);
 
         $routes

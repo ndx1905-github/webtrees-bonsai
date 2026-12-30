@@ -253,6 +253,15 @@ try:
     check("map: a wrong year is refused", act(manager, action="home", person="I1", place="Ghent, Belgium", start="x1 OCCU")[0] == 400)
     check("map: a member adds nothing", "ok" not in act(member, action="home", person="I1", place="Oslo, Norway")[1] and "Oslo" not in manager.person("I1")[1])
 
+    # Timeline.
+    data = json.loads(member.get("/tree/demo/bonsai/timeline/data")[1])
+    names = [person["name"] for person in data["people"]]
+    nora = data["people"][names.index("Nora Applegate")]
+    check("timeline: people, partners and dated events", nora["partners"] == ["I2"] and nora["dead"] is True and any(event["kind"] == "marriage" and event["from"] == event["to"] for event in data["events"]))
+    check("timeline: photos with their people", any("I1" in photo["people"] for photo in data["photos"]))
+    check("timeline: nothing confidential", not any("Hidden" in name for name in names) and "Reykjavik" not in json.dumps(data))
+    check("timeline: members only", Browser("none").get("/tree/demo/bonsai/timeline/data")[0] == 403 and "Nora" not in visitor.get("/tree/demo/bonsai/timeline/data")[1])
+
     # Writing about a person.
     write = lambda browser, xref="I1", **values: browser.post(f"/tree/demo/bonsai/person/{xref}", values)
     facts = lambda browser, kind, xref="I1": [json.loads(html.unescape(found)) for found in re.findall(f'data-{kind}="([^"]*)"', browser.person(xref)[1])]
