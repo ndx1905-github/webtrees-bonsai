@@ -141,7 +141,7 @@ final class TreePresenter
      *
      * @param array<string,string> $name
      */
-    private static function surname(array $name): string
+    public static function surname(array $name): string
     {
         $surname = trim((string) ($name['surname'] ?? ''));
 

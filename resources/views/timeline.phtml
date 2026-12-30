@@ -41,6 +41,7 @@ $settings = [
         'alive'     => I18N::translate('In the family'),
         'close'     => I18N::translate('Close'),
         'count'     => I18N::translate('Photos: %s', '{count}'),
+        'era'       => I18N::translate('Born between %1$s and %2$s', '{from}', '{to}'),
         'history'   => I18N::translate('In the world'),
         'inYear'    => I18N::translate('In %s', '{year}'),
         'loadError' => I18N::translate('The timeline could not be loaded. Reload the page to try again.'),
@@ -48,6 +49,8 @@ $settings = [
         'nobody'    => I18N::translate('Nobody found'),
         'noOne'     => I18N::translate('Nobody of this selection was alive.'),
         'nothing'   => I18N::translate('Nothing to show with these settings.'),
+        'otherFamilies'  => I18N::translate('Other families'),
+        'unknownCountry' => I18N::translate('Unknown country'),
         'people'    => I18N::translate('People: %s', '{count}'),
         'photos'    => I18N::translate('Photos'),
         'open'      => I18N::translate('Open the photo'),
@@ -77,6 +80,12 @@ $scopes = [
             <label><input type="radio" name="who" value="all" checked><span><?= I18N::translate('The whole family') ?></span></label>
             <?php foreach ($scopes as $value => $label) : ?>
                 <label hidden><input type="radio" name="who" value="<?= $value ?>"><span><?= $label ?></span></label>
+            <?php endforeach ?>
+        </fieldset>
+        <fieldset>
+            <legend><?= I18N::translate('Group') ?></legend>
+            <?php foreach (['family' => I18N::translate('By family'), 'country' => I18N::translate('By country'), 'birth' => I18N::translate('By birth')] as $value => $label) : ?>
+                <label><input type="radio" name="order" value="<?= $value ?>"><span><?= $label ?></span></label>
             <?php endforeach ?>
         </fieldset>
         <details class="bonsai-history" id="bonsai-marks">
@@ -114,4 +123,5 @@ $scopes = [
 <script src="<?= e($module->assetUrl('js/common.js')) ?>"></script>
 <script src="<?= e($module->assetUrl('js/geo.js')) ?>"></script>
 <script src="<?= e($module->assetUrl('js/time.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/names.js')) ?>"></script>
 <script src="<?= e($module->assetUrl('js/timeline.js')) ?>"></script>

@@ -36,6 +36,7 @@ final class TimelinePresenter
         foreach (People::visible($this->tree) as $index => $person) {
             $presenter = new PersonPresenter($person);
             $people[]  = People::describe($person) + [
+                'surname'  => TreePresenter::surname($person->getAllNames()[$person->getPrimaryName()] ?? []),
                 'dead'     => $person->isDead(),
                 'partners' => $presenter->unions()->pluck('partner')->filter()->map(static fn (Individual $partner): string => $partner->xref())->values()->all(),
             ];

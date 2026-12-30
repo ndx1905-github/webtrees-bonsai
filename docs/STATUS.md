@@ -38,6 +38,7 @@ Never write personal data, site addresses or credentials in this file.
 - 0.8.0: timeline: the whole family, one person, their close family, ancestors or descendants; dated photos; events; history by country, by default only for the countries and the years where the people shown lived; everybody alive in a given year, with their age.
 - 0.9.0: war journeys: the steps of the people who served, on a map with thin animated arrows (solid when proven, dashed when deduced from the unit, dotted when to be confirmed), and month by month. A step can be added with only a year and a rough place. The two maps share `resources/js/atlas.js`.
 - 0.9.1: timeline: an icon for each kind of moment (also a filter), photos on the lives of the people in them, the names below each photo, piles of photos that open side by side.
+- 0.9.2: timeline: husbands and wives always side by side and linked at the date of the marriage; lives by generation, then by family or by country (or by birth only); bars in the colors of the family names.
 
 ## Good to know
 

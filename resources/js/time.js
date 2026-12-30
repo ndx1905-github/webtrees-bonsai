@@ -147,5 +147,100 @@
         return { from, to, part: travel ? Math.max(0, 1 - (to.at - at) / travel) : 0 };
     }
 
-    root.BonsaiTime = { WARS, stepsOf, positionAt, toYear, readMonth, lifeOf, step, group, closeFamily, regionsOf, stays, during, plain };
+    /** Husbands and wives in one row, those of the same person beside it: [first husband, wife, second husband]. */
+    function couples(ids, people, startOf) {
+        const index = new Map(ids.map((id) => [people[id].id, id]));
+        const partners = (id) => people[id].partners.filter((xref) => index.has(xref)).map((xref) => index.get(xref));
+        const done = new Set();
+
+        return ids.slice().sort((a, b) => startOf(a) - startOf(b) || a - b).map((id) => {
+            if (done.has(id)) {
+                return [];
+            }
+
+            // The whole chain of marriages, then its order from one end.
+            const chain = new Set([id]);
+            chain.forEach((member) => partners(member).forEach((other) => chain.add(other)));
+            const members = [...chain];
+            const ends = members.filter((member) => partners(member).length < 2);
+            const unit = [];
+            const pending = [ends.length ? ends[0] : id];
+
+            while (pending.length) {
+                const next = pending.pop();
+
+                if (!done.has(next)) {
+                    done.add(next);
+                    unit.push(next);
+                    pending.push(...partners(next).filter((other) => !done.has(other)).sort((a, b) => partners(b).length - partners(a).length));
+                }
+            }
+
+            return unit;
+        }).filter((unit) => unit.length);
+    }
+
+    /**
+     * Order of the lives: by generation, then by group (a family name or a country), brothers and sisters together,
+     * husbands and wives always side by side.
+     *
+     * @param {Function|null} groupOf Name of the group of somebody, or "" ; null to follow the births only
+     * @param {boolean}       eras    Whether to separate the generations
+     * @returns {Array<{era:number|null, group:string|null, ids:number[]}>} Group "" holds those who are alone
+     */
+    function arrange(ids, people, startOf, groupOf, eras) {
+        const units = couples(ids, people, startOf).map((members) => ({ members, start: Math.min(...members.map(startOf)) }));
+
+        if (!groupOf) {
+            return [{ era: null, group: null, ids: units.flatMap(({ members }) => members) }];
+        }
+
+        const sizes = new Map();
+        ids.forEach((id) => sizes.set(groupOf(id), (sizes.get(groupOf(id)) || 0) + 1));
+        sizes.delete('');
+        const size = (group) => sizes.get(group) || 0;
+        const sections = new Map();
+        units.forEach((unit) => {
+            const era = eras ? Math.floor(unit.start / 30) * 30 : null;
+            const groups = unit.members.map(groupOf);
+            const group = groups.reduce((best, other) => (size(other) > size(best) ? other : best), '');
+            const lead = unit.members[Math.max(0, groups.indexOf(group))];
+            unit.brood = people[lead].parents.join(' ') || `alone ${lead}`;
+            const key = `${era} ${group}`;
+            sections.has(key) || sections.set(key, { era, group, units: [] });
+            sections.get(key).units.push(unit);
+        });
+
+        // A group of one person does not deserve a title.
+        [...sections.values()].filter(({ group, units: list }) => group && list.length === 1 && list[0].members.length === 1).forEach((section) => {
+            const key = `${section.era} `;
+            sections.has(key) || sections.set(key, { era: section.era, group: '', units: [] });
+            sections.get(key).units.push(...section.units);
+            sections.delete(`${section.era} ${section.group}`);
+        });
+
+        return [...sections.values()]
+            .sort((a, b) => a.era - b.era || (a.group === '') - (b.group === '') || size(b.group) - size(a.group) || a.group.localeCompare(b.group))
+            .map(({ era, group, units: list }) => {
+                const broods = new Map();
+                list.forEach((unit) => broods.set(unit.brood, Math.min(unit.start, broods.get(unit.brood) ?? Infinity)));
+                list.sort((a, b) => broods.get(a.brood) - broods.get(b.brood) || a.brood.localeCompare(b.brood) || a.start - b.start);
+
+                return { era, group, ids: list.flatMap(({ members }) => members) };
+            });
+    }
+
+    /** Where somebody lived the longest, from the events with a place. "countryOf" gives "" for an unknown place. */
+    function homeOf(events, life, countryOf) {
+        const known = events.map((event) => ({ from: event.from, country: event.place ? countryOf(event.place) : '' })).filter(({ country }) => country);
+        const years = new Map();
+        known.forEach(({ from, country }, position) => {
+            const until = known[position + 1] ? known[position + 1].from : life.to;
+            years.set(country, (years.get(country) || 0) + Math.max(0.01, until - from));
+        });
+
+        return [...years].sort((a, b) => b[1] - a[1]).map(([country]) => country)[0] || '';
+    }
+
+    root.BonsaiTime = { arrange, homeOf, WARS, stepsOf, positionAt, toYear, readMonth, lifeOf, step, group, closeFamily, regionsOf, stays, during, plain };
 }(typeof window === 'undefined' ? module.exports : window));

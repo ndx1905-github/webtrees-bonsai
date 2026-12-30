@@ -309,4 +309,10 @@ return [
     'Departure or arrival' => 'Départ ou arrivée',
     'Other event' => 'Autre événement',
     'Icons' => 'Icônes',
+    'Group' => 'Regrouper',
+    'By family' => 'Par famille',
+    'By country' => 'Par pays',
+    'By birth' => 'Par naissance',
+    'Born between %1$s and %2$s' => 'Nés entre %1$s et %2$s',
+    'Unknown country' => 'Pays inconnu',
 ];

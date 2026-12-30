@@ -291,6 +291,20 @@ test('timeline', () => {
     assert.deepStrictEqual([during(periods.get('canada'), 1917.9, 1917.9), during(periods.get('canada'), 1926, 1926)], [false, true]);
 });
 
+test('order of the lives', () => {
+    const { arrange, homeOf } = require('../resources/js/time.js').BonsaiTime;
+    // 0 = 1 = 2: 1 married twice. 3 and 4 are brothers, born before and after the unrelated 5. 6 is born later.
+    const list = [['A', 'Oak', 1902, ['B'], []], ['B', 'Elm', 1905, ['A', 'C'], []], ['C', 'Ash', 1912, ['B'], []], ['D', 'Fir', 1903, [], ['X', 'Y']],
+        ['E', 'Fir', 1911, [], ['X', 'Y']], ['F', 'Fir', 1907, [], []], ['G', 'Oak', 1931, [], ['A', 'B']]];
+    const people = list.map(([id, surname, birth, partners, parents]) => ({ id, surname, birth, partners, parents }));
+    const order = (groupOf, eras) => arrange([...people.keys()], people, (id) => people[id].birth, groupOf, eras);
+    const family = order((id) => people[id].surname, true);
+    assert.deepStrictEqual(family.map(({ era, group }) => [era, group]), [[1890, 'Fir'], [1890, 'Oak'], [1920, '']]);
+    assert.deepStrictEqual(family.map(({ ids }) => ids), [[3, 4, 5], [0, 1, 2], [6]]);
+    assert.deepStrictEqual(order(null, true), [{ era: null, group: null, ids: [0, 1, 2, 3, 5, 4, 6] }]);
+    assert.strictEqual(homeOf([{ from: 1900, place: 'x' }, { from: 1920, place: 'y' }, { from: 1960, place: 'x' }], { to: 1970 }, (place) => place), 'y');
+});
+
 test('war journeys', () => {
     const { stepsOf, positionAt } = require('../resources/js/time.js').BonsaiTime;
     const step = (at, kind = 'service') => ({ at, to: at, kind });
