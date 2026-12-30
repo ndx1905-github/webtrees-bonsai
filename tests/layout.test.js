@@ -291,6 +291,22 @@ test('timeline', () => {
     assert.deepStrictEqual([during(periods.get('canada'), 1917.9, 1917.9), during(periods.get('canada'), 1926, 1926)], [false, true]);
 });
 
+test('war journeys', () => {
+    const { stepsOf, positionAt } = require('../resources/js/time.js').BonsaiTime;
+    const step = (at, kind = 'service') => ({ at, to: at, kind });
+    const person = { steps: [step(1916), step(1914.6), step(null), step(1940)], end: step(1917.5, 'death') };
+    assert.deepStrictEqual(stepsOf(person, 'first').map(({ at }) => at), [1914.6, 1916, 1917.5, null]);
+    assert.deepStrictEqual(stepsOf(person, 'second').map(({ at }) => at), [1940, null]);
+    assert.deepStrictEqual(stepsOf(person, 'other'), []);
+    // A step written for the death replaces the one of webtrees; steps without any date are never lost.
+    assert.strictEqual(stepsOf({ steps: [step(1917.4, 'death')], end: person.end }, 'first').length, 1);
+    assert.deepStrictEqual(['first', 'second'].map((war) => stepsOf({ steps: [step(null)], end: null }, war).length), [1, 1]);
+
+    const steps = [step(1914), step(1915), step(1916)];
+    assert.strictEqual(positionAt(steps, 1913), null);
+    assert.deepStrictEqual([positionAt(steps, 1914.5).part, positionAt(steps, 1914.94).part > 0.4, positionAt(steps, 1917).from.at], [0, true, 1916]);
+});
+
 test('one color for each family name', () => {
     const { rankNames, assignColors, usualSpelling } = require('../resources/js/names.js').BonsaiNames;
     const nameOf = (person) => person.surname;

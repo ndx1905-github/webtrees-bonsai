@@ -22,11 +22,17 @@ use Bonsai\Http\TimelineData;
 use Bonsai\Http\TimelinePage;
 use Bonsai\Http\TreeData;
 use Bonsai\Http\TreePage;
+use Bonsai\Http\WarData;
+use Bonsai\Http\WarPage;
 use Fisharebest\Webtrees\Auth;
+use Fisharebest\Webtrees\Elements\CertaintyAssessment;
 use Fisharebest\Webtrees\Elements\CustomElement;
+use Fisharebest\Webtrees\Elements\CustomFact;
 use Fisharebest\Webtrees\Elements\DateValue;
 use Fisharebest\Webtrees\Elements\PlaceName;
 use Fisharebest\Webtrees\Elements\SubmitterText;
+use Fisharebest\Webtrees\Elements\WhereWithinSource;
+use Fisharebest\Webtrees\Elements\XrefSource;
 use Fisharebest\Webtrees\Http\Middleware\AuthEditor;
 use Fisharebest\Webtrees\Http\Middleware\AuthMember;
 use Fisharebest\Webtrees\I18N;
@@ -54,7 +60,7 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    public const string VERSION = '0.8.0';
+    public const string VERSION = '0.9.0';
 
     public function boot(): void
     {
@@ -70,6 +76,26 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
             'OBJE:_VERSION'   => new CustomElement(I18N::translate('Other version of the photo')),
             'OBJE:_PLACE'     => new PlaceName(I18N::translate('Place')),
             'INDI:OBJE:_FACE' => new CustomElement(I18N::translate('Position of the face')),
+            // Steps of a war journey, see WarPresenter.
+            'INDI:_MILT'           => new CustomFact(I18N::translate('Military service'), [
+                'TYPE'  => '0:1',
+                'DATE'  => '0:1',
+                'PLAC'  => '0:1',
+                'AGNC'  => '0:1',
+                '_CERT' => '0:1',
+                'NOTE'  => '0:M',
+                'OBJE'  => '0:M',
+                'SOUR'  => '0:M',
+                'RESN'  => '0:1',
+            ]),
+            'INDI:_MILT:TYPE'      => new Choice(I18N::translate('Kind of step'), WarPresenter::kinds()),
+            'INDI:_MILT:DATE'      => new DateValue(I18N::translate('Date')),
+            'INDI:_MILT:PLAC'      => new PlaceName(I18N::translate('Place')),
+            'INDI:_MILT:AGNC'      => new CustomElement(I18N::translate('Military unit')),
+            'INDI:_MILT:_CERT'     => new Choice(I18N::translate('How sure is it?'), WarPresenter::certainties()),
+            'INDI:_MILT:SOUR'      => new XrefSource(I18N::translate('Source')),
+            'INDI:_MILT:SOUR:PAGE' => new WhereWithinSource(I18N::translate('Citation details')),
+            'INDI:_MILT:SOUR:QUAY' => new CertaintyAssessment(I18N::translate('Quality of data')),
         ]);
 
         $members_only = ['middleware' => [AuthMember::class]];
@@ -105,6 +131,14 @@ final class BonsaiModule extends AbstractModule implements ModuleCustomInterface
 
         $routes
             ->get(TimelineData::class, '/tree/{tree}/bonsai/timeline/data', new TimelineData($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(WarPage::class, '/tree/{tree}/bonsai/war', new WarPage($this))
+            ->extras($members_only);
+
+        $routes
+            ->get(WarData::class, '/tree/{tree}/bonsai/war/data', new WarData($this))
             ->extras($members_only);
 
         $routes

@@ -48,7 +48,11 @@ final class PersonAction implements RequestHandlerInterface
                     'place' => $body->string('place', ''),
                     'title' => $body->string('title', ''),
                     'value' => $body->string('value', ''),
-                ]),
+                ] + ($body->string('kind', '') === '' ? [] : [
+                    'cert' => $body->string('cert', ''),
+                    'kind' => $body->string('kind', ''),
+                    'unit' => $body->string('unit', ''),
+                ])),
                 'delete' => $editor->delete($record, $fact),
                 default  => throw new HttpBadRequestException(),
             };

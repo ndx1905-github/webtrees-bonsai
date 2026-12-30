@@ -5,10 +5,9 @@
     const root = document.getElementById('bonsai-places-map');
     const settings = JSON.parse(root.dataset.settings);
     const text = settings.text;
-    const { project, unproject, decode, cluster, journey, whereAt, lineage } = window.BonsaiGeo;
+    const { project, unproject, cluster, journey, whereAt, lineage } = window.BonsaiGeo;
     const { plain, send, suggestPlaces } = window.Bonsai;
     const byId = (id) => document.getElementById(id);
-    const ground = byId('bonsai-ground');
     const canvas = byId('bonsai-view');
     const panel = byId('bonsai-panel');
     const status = byId('bonsai-status');
@@ -17,8 +16,6 @@
     const token = (name) => css.getPropertyValue(`--${name}`).trim();
     const colors = Object.fromEntries(['sea', 'land', 'border', 'action', 'action-ink', 'select', 'select-ink', 'card', 'ink'].map((name) => [name, token(name)]));
     const font = token('text');
-    const TILE = 256;
-    const DETAILED = 6.5; // Zoom from which the detailed map replaces the drawing.
     const MANY = 40; // Above this number of people, their journeys would hide the map.
     const KINDS = ['birth', 'marriage', 'home', 'death', 'other'];
 
@@ -37,22 +34,10 @@
         events.forEach((event) => eventsOf[event.person].push(event));
         places.forEach((place) => { place.short = place.name.split(', ')[0]; });
         const known = (index) => places[index].lat !== null;
-        const land = world.land.map((rings) => rings.map(decode));
-        const borders = world.borders.map(decode);
         const state = { who: 'all', person: null, kinds: new Set([...KINDS, 'photo']), year: null, place: null, locating: null, candidate: null, found: [] };
-        const view = { x: 0.5, y: 0.35, z: 3, flight: null };
-        let width = 0;
-        let height = 0;
-        let ratio = 1;
         let marks = [];
         let moves = [];
-        let frame = 0;
         let playing = 0;
-        let stale = true;
-
-        const size = () => TILE * 2 ** view.z;
-        const screen = (x, y) => [(x - view.x) * size() + width / 2, (y - view.y) * size() + height / 2];
-        const world2 = (px, py) => [view.x + (px - width / 2) / size(), view.y + (py - height / 2) / size()];
 
         /* What to show */
 
@@ -113,98 +98,8 @@
 
         /* Drawing */
 
-        const tiles = new Map();
-
-        function tile(z, x, y) {
-            const layer = settings.tiles;
-            const key = `${z}/${x}/${y}`;
-
-            if (!tiles.has(key)) {
-                const image = new Image();
-                const names = layer.subdomains || ['a'];
-                // Some servers refuse the requests that do not say where they come from.
-                image.referrerPolicy = layer.referrerPolicy || 'strict-origin-when-cross-origin';
-                image.onload = () => { stale = true; wake(); };
-                image.src = layer.url.replace(/\{(\w+)\}/g, (match, name) => ({ z, x, y, r: '', s: names[(x + y) % names.length] }[name] ?? layer[name] ?? ''));
-                tiles.set(key, image);
-
-                if (tiles.size > 400) {
-                    tiles.delete(tiles.keys().next().value);
-                }
-            }
-
-            const image = tiles.get(key);
-
-            return image.complete && image.naturalWidth ? image : null;
-        }
-
-        function drawGround() {
-            const pen = ground.getContext('2d');
-            const scale = size();
-            const [left, top] = world2(0, 0);
-            const [right, bottom] = world2(width, height);
-            pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-            pen.fillStyle = colors.sea;
-            pen.fillRect(0, 0, width, height);
-            const trace = (line) => {
-                for (let i = 0; i < line.length; i++) {
-                    const x = (line[i][0] - view.x) * scale + width / 2;
-                    const y = (line[i][1] - view.y) * scale + height / 2;
-                    i ? pen.lineTo(x, y) : pen.moveTo(x, y);
-                }
-            };
-            const visible = (line) => {
-                line.box = line.box || line.reduce((box, [x, y]) => [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)], [2, 2, -1, -1]);
-
-                return line.box[0] < right && line.box[2] > left && line.box[1] < bottom && line.box[3] > top;
-            };
-            pen.fillStyle = colors.land;
-            pen.strokeStyle = colors.border;
-            pen.lineWidth = 0.8;
-            pen.beginPath();
-            land.filter(([outline]) => visible(outline)).forEach((rings) => rings.forEach((ring) => {
-                trace(ring);
-                pen.closePath();
-            }));
-            pen.fill('evenodd');
-            pen.stroke();
-            pen.beginPath();
-            borders.filter(visible).forEach(trace);
-            pen.stroke();
-
-            const detailed = settings.tiles && view.z >= DETAILED;
-
-            if (detailed) {
-                const z = Math.min(settings.tiles.maxZoom || 19, Math.round(view.z));
-                const count = 2 ** z;
-                const side = scale / count;
-
-                for (let y = Math.max(0, Math.floor(top * count)); y <= Math.min(count - 1, Math.floor(bottom * count)); y++) {
-                    for (let x = Math.max(0, Math.floor(left * count)); x <= Math.min(count - 1, Math.floor(right * count)); x++) {
-                        const image = tile(z, x, y);
-                        const [px, py] = screen(x / count, y / count);
-                        image && pen.drawImage(image, px, py, side + 0.5, side + 0.5);
-                    }
-                }
-            }
-
-            const credit = byId('bonsai-credit');
-
-            if (credit.dataset.detailed !== String(Boolean(detailed))) {
-                credit.dataset.detailed = String(Boolean(detailed));
-
-                if (detailed) {
-                    credit.innerHTML = settings.tiles.attribution || ''; // Written by the map module of webtrees.
-                } else {
-                    credit.textContent = text.sourceMap;
-                }
-            }
-        }
-
-        function drawMarks(now) {
-            const pen = canvas.getContext('2d');
-            pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-            pen.clearRect(0, 0, width, height);
+        function drawMarks(pen, now) {
+            const { width, height } = atlas;
             const groups = cluster(marks, size(), 34);
             drawn = groups;
 
@@ -300,149 +195,13 @@
 
         let drawn = [];
 
-        function tick(now) {
-            frame = 0;
-            const flight = view.flight;
-
-            if (flight) {
-                const t = Math.min(1, (now - flight.start) / flight.duration);
-                const eased = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
-                ['x', 'y', 'z'].forEach((key) => { view[key] = flight.from[key] + (flight.to[key] - flight.from[key]) * eased; });
-                view.flight = t < 1 ? flight : null;
-                stale = true;
-            }
-
-            if (stale) {
-                stale = false;
-                drawGround();
-            }
-
-            drawMarks(now);
-
-            if (view.flight || (moves.length && !calm.matches && !document.hidden)) {
-                frame = requestAnimationFrame(tick);
-            }
-        }
-
-        function wake() {
-            frame = frame || requestAnimationFrame(tick);
-        }
-
-        document.addEventListener('visibilitychange', wake);
-
-        function look(x, y, z) {
-            view.flight = null;
-            view.z = Math.max(1.5, Math.min(18, z));
-            view.x = Math.max(0, Math.min(1, x));
-            view.y = Math.max(0.02, Math.min(0.98, y));
-            stale = true;
-            wake();
-        }
-
-        function fly(x, y, z) {
-            const to = { x, y, z: Math.max(1.5, Math.min(18, z)) };
-
-            if (calm.matches) {
-                look(to.x, to.y, to.z);
-            } else {
-                view.flight = { from: { x: view.x, y: view.y, z: view.z }, to, start: performance.now(), duration: 700 };
-                wake();
-            }
-        }
-
-        function fit(points = marks, animate = true) {
-            if (!points.length || !width) {
-                return;
-            }
-
-            const xs = points.map(({ x }) => x);
-            const ys = points.map(({ y }) => y);
-            const span = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
-            const z = Math.min(9, Math.log2(Math.min((width - 170) / Math.max(span[0], 1e-6), (height - 170) / Math.max(span[1], 1e-6)) / TILE));
-            (animate ? fly : look)((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, z);
-        }
-
-        function zoom(factor, px = width / 2, py = height / 2) {
-            const [x, y] = world2(px, py);
-            const z = Math.max(1.5, Math.min(18, view.z + factor));
-            const scale = TILE * 2 ** z;
-            look(x - (px - width / 2) / scale, y - (py - height / 2) / scale, z);
-        }
-
-        function resize() {
-            const box = canvas.parentElement.getBoundingClientRect();
-            const first = !width;
-            width = box.width;
-            height = box.height;
-            ratio = Math.min(2, window.devicePixelRatio || 1);
-            [ground, canvas].forEach((layer) => {
-                layer.width = Math.round(width * ratio);
-                layer.height = Math.round(height * ratio);
-            });
-            stale = true;
-            first ? fit(marks, false) : wake();
-            wake();
-        }
-
-        /* Gestures */
-
-        const pointers = new Map();
-        let moved = 0;
-        const local = (event) => {
-            const box = canvas.getBoundingClientRect();
-
-            return [event.clientX - box.left, event.clientY - box.top];
-        };
-
-        canvas.addEventListener('pointerdown', (event) => {
-            canvas.setPointerCapture(event.pointerId);
-            pointers.set(event.pointerId, local(event));
-            moved = pointers.size > 1 ? 99 : 0;
-        });
-        canvas.addEventListener('pointermove', (event) => {
-            const at = local(event);
-
-            if (!pointers.has(event.pointerId)) {
-                canvas.style.cursor = state.locating !== null ? 'crosshair' : markAt(...at) ? 'pointer' : '';
-
-                return;
-            }
-
-            const before = [...pointers.values()];
-            const old = pointers.get(event.pointerId);
-            pointers.set(event.pointerId, at);
-            moved += Math.hypot(at[0] - old[0], at[1] - old[1]);
-
-            if (moved < 5) {
-                return;
-            }
-
-            if (before.length === 1) {
-                look(view.x - (at[0] - old[0]) / size(), view.y - (at[1] - old[1]) / size(), view.z);
-            } else {
-                const after = [...pointers.values()];
-                const spread = ([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-                const middle = ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-                const [m0, m1] = [middle(before), middle(after)];
-                look(view.x - (m1[0] - m0[0]) / size(), view.y - (m1[1] - m0[1]) / size(), view.z);
-                zoom(Math.log2(Math.max(1, spread(after)) / Math.max(1, spread(before))), ...m1);
-            }
-        });
-
         const markAt = (px, py) => drawn.find((group) => {
             const [x, y] = screen(group.x, group.y);
 
             return Math.hypot(x - px, y - py) < Math.max(20, 13 + Math.sqrt(group.weight) * 2);
         });
 
-        const release = (event) => {
-            const at = pointers.get(event.pointerId);
-            pointers.delete(event.pointerId);
-
-            if (!at || moved >= 5 || event.type === 'pointercancel') {
-                return;
-            }
-
+        function tap(...at) {
             if (state.locating !== null) {
                 const [lng, lat] = unproject(...world2(...at));
                 state.candidate = { lng, lat };
@@ -466,32 +225,16 @@
             } else {
                 open(group.points[0].place);
             }
-        };
-        canvas.addEventListener('pointerup', release);
-        canvas.addEventListener('pointercancel', release);
-        canvas.addEventListener('wheel', (event) => {
-            event.preventDefault();
-            zoom(-event.deltaY * (event.deltaMode ? 0.05 : event.ctrlKey ? 0.012 : 0.0025), ...local(event));
-        }, { passive: false });
-        canvas.addEventListener('dblclick', (event) => state.locating === null && zoom(1, ...local(event)));
-        canvas.addEventListener('keydown', (event) => {
-            const step = { ArrowLeft: [-80, 0], ArrowRight: [80, 0], ArrowUp: [0, -80], ArrowDown: [0, 80] }[event.key];
+        }
 
-            if (step) {
-                look(view.x + step[0] / size(), view.y + step[1] / size(), view.z);
-            } else if (event.key === '+' || event.key === '=') {
-                zoom(0.7);
-            } else if (event.key === '-') {
-                zoom(-0.7);
-            } else {
-                return;
-            }
-
-            event.preventDefault();
+        const atlas = window.BonsaiAtlas({
+            root, world, settings, colors, tap,
+            draw: drawMarks,
+            cursor: (x, y) => (state.locating !== null ? 'crosshair' : markAt(x, y) ? 'pointer' : ''),
+            moving: () => moves.length > 0,
+            points: () => marks,
         });
-        root.querySelectorAll('[data-zoom]').forEach((control) => control.addEventListener('click', () => ({
-            in: () => zoom(1), out: () => zoom(-1), all: () => fit(),
-        })[control.dataset.zoom]()));
+        const { view, size, screen, world2, fly, fit, wake } = atlas;
 
         /* Panel */
 
@@ -502,6 +245,7 @@
             if (lat !== null) {
                 const [x, y] = project(lng, lat);
                 const [px, py] = screen(x, y);
+                const { width, height } = atlas;
 
                 if (px < 40 || py < 40 || px > width - 40 || py > height - 40) {
                     fly(x, y, Math.max(view.z, 5));
@@ -791,11 +535,12 @@
             playing = setInterval(() => (state.year >= Number(slider.max) ? stop() : setYear(state.year + 1)), 160);
         });
 
-        new ResizeObserver(resize).observe(canvas.parentElement);
         const asked = people.findIndex((person) => person.id === settings.person);
         refresh();
-        resize();
+        atlas.start();
         asked >= 0 ? choose(asked) : drawPanel();
+        const toLocate = settings.canLocate ? places.findIndex((place) => place.name === settings.place) : -1;
+        toLocate >= 0 && locate(toLocate);
         canvas.bonsai = { state, view, places, screen, get marks() { return drawn; }, get moves() { return moves; } };
     }
 

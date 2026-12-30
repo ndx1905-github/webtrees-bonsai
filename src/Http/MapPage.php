@@ -44,8 +44,9 @@ final class MapPage implements RequestHandlerInterface
             'can_locate' => Auth::isAdmin($user),
             'module'     => $this->module,
             'person'     => Validator::queryParams($request)->isXref()->string('person', ''),
+            'place'      => Validator::queryParams($request)->string('place', ''),
             'style'      => Style::fromPreference($user->getPreference(Style::USER_PREFERENCE)),
-            'tiles'      => $this->tiles(),
+            'tiles'      => self::tiles(),
             'title'      => I18N::translate('Places'),
             'tree'       => $tree,
         ]);
@@ -54,7 +55,7 @@ final class MapPage implements RequestHandlerInterface
     /**
      * The detailed map that the administrator chose in webtrees, if there is one.
      */
-    private function tiles(): object|null
+    public static function tiles(): object|null
     {
         foreach (Registry::container()->get(ModuleService::class)->findByInterface(ModuleMapProviderInterface::class) as $provider) {
             foreach ($provider->leafletJsTileLayers() as $layer) {

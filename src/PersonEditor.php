@@ -14,6 +14,7 @@ use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Registry;
 
+use function array_key_exists;
 use function implode;
 use function in_array;
 use function preg_match;
@@ -38,6 +39,8 @@ final class PersonEditor
     /** Events that are also described by some words, such as the name of a trade. */
     public const array WITH_VALUE = ['EDUC', 'GRAD', 'OCCU'];
 
+    private const array MILITARY = ['INDI:' . WarPresenter::TAG, 'INDI:_MILI'];
+
     private const array ALWAYS = ['BIRT', 'BAPM', 'CHR', 'DEAT', 'BURI', 'CREM', 'MARR', 'DIV'];
 
     public function __construct(private readonly Individual $person)
@@ -60,7 +63,8 @@ final class PersonEditor
     /**
      * @param string               $xref   The person, or one of their marriages
      * @param string               $id     The event to change, or an empty text for a new one
-     * @param array<string,string> $values title, value, date, place, note
+     * @param array<string,string> $values title, value, date, place, note; for a step of a war journey, also kind, unit
+     *                                     and cert
      */
     public function saveEvent(string $xref, string $id, string $tag, array $values): void
     {
@@ -68,7 +72,7 @@ final class PersonEditor
         $fact   = $id === '' ? null : $this->fact($record, $id);
         $known  = $record instanceof Family ? self::FAMILY : self::PERSONAL;
 
-        if ($fact === null && $tag !== 'EVEN' && !in_array($tag, $known, true)) {
+        if ($fact === null && $tag !== 'EVEN' && $tag !== WarPresenter::TAG && !in_array($tag, $known, true)) {
             throw new HttpBadRequestException();
         }
 
@@ -93,6 +97,16 @@ final class PersonEditor
 
         if (self::hasValue($name)) {
             $gedcom = self::withValue($gedcom, $clean('', $values['value']));
+        }
+
+        if (array_key_exists('kind', $values)) {
+            if (!array_key_exists($values['kind'], WarPresenter::kinds()) || !array_key_exists($values['cert'], WarPresenter::certainties()) || !in_array($name, self::MILITARY, true)) {
+                throw new HttpBadRequestException();
+            }
+
+            $gedcom = self::withLine($gedcom, 'TYPE', $values['kind']);
+            $gedcom = self::withLine($gedcom, 'AGNC', $clean(':AGNC', $values['unit']));
+            $gedcom = self::withLine($gedcom, '_CERT', $values['cert']);
         }
 
         $gedcom = self::withLine($gedcom, 'DATE', $date);
@@ -135,7 +149,7 @@ final class PersonEditor
 
     public static function hasValue(string $tag): bool
     {
-        return self::hasTitle($tag) || in_array($tag, ['INDI:EDUC', 'INDI:GRAD', 'INDI:OCCU', 'INDI:PROP'], true);
+        return self::hasTitle($tag) || in_array($tag, ['INDI:EDUC', 'INDI:GRAD', 'INDI:OCCU', 'INDI:PROP', ...self::MILITARY], true);
     }
 
     /**

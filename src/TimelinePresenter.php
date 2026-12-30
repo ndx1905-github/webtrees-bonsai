@@ -92,7 +92,7 @@ final class TimelinePresenter
     /**
      * @return array{date:string,from:int,to:int} The date as text, and its first and last days (Julian day numbers)
      */
-    private static function when(Date $date): array
+    public static function when(Date $date): array
     {
         return ['date' => People::plain($date->display()), 'from' => $date->minimumJulianDay(), 'to' => $date->maximumJulianDay()];
     }

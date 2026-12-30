@@ -94,5 +94,58 @@
     /** Whether an event of history falls in one of the periods, one year more or less. */
     const during = (periods, from, to) => periods.some(([start, end]) => from <= end + 1 && to >= start - 1);
 
-    root.BonsaiTime = { toYear, readMonth, lifeOf, step, group, closeFamily, regionsOf, stays, during, plain };
+    /** The two world wars, with the years before and after that belong to the same journeys. */
+    const WARS = [{ id: 'first', from: 1912, to: 1921 }, { id: 'second', from: 1935, to: 1948.5 }];
+
+    /**
+     * Steps of one person during a war, in order. Those without a date come last, unless the person has dated steps
+     * in another war only.
+     *
+     * @param {Object} person "steps", and "end": the death of the person
+     * @param {string} war    "first", "second" or "other"
+     */
+    function stepsOf(person, war) {
+        const warOf = (step) => (WARS.find(({ from, to }) => step.at >= from && step.at <= to) || { id: 'other' }).id;
+        const dated = person.steps.filter((step) => step.at !== null);
+        const steps = dated.filter((step) => warOf(step) === war).sort((a, b) => a.at - b.at || a.to - b.to);
+        const undated = person.steps.filter((step) => step.at === null);
+
+        if (!steps.length && (dated.length || !undated.length)) {
+            return [];
+        }
+
+        // Who died during the war: the death that webtrees knows ends the journey.
+        const end = person.end;
+
+        if (end && war !== 'other' && warOf(end) === war && !person.steps.some((step) => step.kind === 'death')) {
+            steps.push(end);
+        }
+
+        return [...steps, ...undated];
+    }
+
+    /**
+     * Where somebody is at a moment: { from, to, part }, "part" being how much of the way from one step to the next is
+     * done. Null before the first step. People stay, then travel shortly before the next step.
+     */
+    function positionAt(steps, at) {
+        const dated = steps.filter((step) => step.at !== null);
+        const index = dated.findLastIndex((step) => step.at <= at);
+
+        if (index < 0) {
+            return null;
+        }
+
+        const [from, to] = [dated[index], dated[index + 1]];
+
+        if (!to) {
+            return { from, to: from, part: 0 };
+        }
+
+        const travel = Math.min(0.12, (to.at - from.at) / 2);
+
+        return { from, to, part: travel ? Math.max(0, 1 - (to.at - at) / travel) : 0 };
+    }
+
+    root.BonsaiTime = { WARS, stepsOf, positionAt, toYear, readMonth, lifeOf, step, group, closeFamily, regionsOf, stays, during, plain };
 }(typeof window === 'undefined' ? module.exports : window));

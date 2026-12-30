@@ -284,6 +284,23 @@ try:
     check("write: a marriage", write(manager, "I30", action="event", tag="DIV", record="F30", date="1915")[1].get("ok") is True and "divorced in 1915" in member.person("I30")[1])
     check("write: not the family of somebody else", write(manager, "I1", action="event", tag="DIV", record="F30", date="1915")[0] in (403, 404))
 
+    # War journeys.
+    step = dict(action="event", tag="_MILT", value="Joins the regiment", kind="service", cert="proven", unit="1st Invented Rifles", date="AUG 1914", place="Ghent, Belgium", note="Family letter")
+    war = lambda browser: json.loads(browser.get("/tree/demo/bonsai/war/data")[1])
+    check("war: a member cannot write", "ok" not in write(member, "I2", **step)[1])
+    check("war: a step", write(manager, "I2", **step)[1].get("ok") is True)
+    [soldier] = war(member)["people"]
+    [found] = soldier["steps"]
+    check("war: the step is complete", (soldier["id"], found["title"], found["kind"], found["cert"], found["unit"], found["raw"], found["note"], found["editable"]) == ("I2", "Joins the regiment", "service", "proven", "1st Invented Rifles", "AUG 1914", "Family letter", False))
+    check("war: only editors get the list of everybody", war(member)["everyone"] == [] and len(war(manager)["everyone"]) > 3)
+    check("war: change a step", write(manager, "I2", **{**step, "fact": found["fact"], "kind": "combat", "date": "FROM 1914 TO 1916"})[1].get("ok") is True and war(member)["people"][0]["steps"][0]["kind"] == "combat")
+    check("war: an unknown kind is refused", write(manager, "I2", **{**step, "kind": "x"})[0] == 422 and write(manager, "I2", **{**step, "cert": "x"})[0] == 422)
+    check("war: only for military service", write(manager, "I2", **{**step, "tag": "OCCU"})[0] == 422)
+    milt = event(manager, "Military service", "I2")
+    check("war: changed from the page of the person, the details stay", write(manager, "I2", action="event", fact=milt["fact"], tag="_MILT", value="Joined", date="1914", place="Ghent, Belgium")[1].get("ok") is True and war(member)["people"][0]["steps"][0]["unit"] == "1st Invented Rifles")
+    check("war: the page opens", "bonsai-war" in member.get("/tree/demo/bonsai/war")[1] and "bonsai-step-title" not in member.get("/tree/demo/bonsai/war")[1])
+    check("war: members only", Browser("none").get("/tree/demo/bonsai/war/data")[0] == 403)
+
     # Moderation: what an editor writes waits for a moderator.
     check("moderation: an editor writes", write(editor, action="note", note="Please approve me")[1].get("ok") is True)
     check("moderation: the editor sees that it waits", "Please approve me" in editor.person("I1")[1] and "Waiting for approval" in editor.person("I1")[1])

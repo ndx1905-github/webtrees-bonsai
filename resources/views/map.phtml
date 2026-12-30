@@ -16,6 +16,7 @@ use Fisharebest\Webtrees\Tree;
  * @var bool         $can_locate
  * @var BonsaiModule $module
  * @var string       $person
+ * @var string       $place
  * @var Style        $style
  * @var object|null  $tiles
  * @var Tree         $tree
@@ -28,6 +29,7 @@ $settings = [
     'data'      => route(MapData::class, ['tree' => $tree->name()]),
     'language'  => I18N::languageTag(),
     'person'    => $person,
+    'place'     => $place,
     'places'    => route(PlaceSuggestions::class, ['tree' => $tree->name()]),
     'tiles'     => $tiles,
     'token'     => csrf_token(),
@@ -130,4 +132,5 @@ $kinds = [
 </div>
 <script src="<?= e($module->assetUrl('js/common.js')) ?>"></script>
 <script src="<?= e($module->assetUrl('js/geo.js')) ?>"></script>
+<script src="<?= e($module->assetUrl('js/atlas.js')) ?>"></script>
 <script src="<?= e($module->assetUrl('js/map.js')) ?>"></script>

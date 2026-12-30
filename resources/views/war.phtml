@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+use Bonsai\BonsaiModule;
+use Bonsai\Http\MapPage;
+use Bonsai\Http\PersonAction;
+use Bonsai\Http\PlaceSuggestions;
+use Bonsai\Http\WarData;
+use Bonsai\Http\WarPage;
+use Bonsai\Style;
+use Bonsai\WarPresenter;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Tree;
+
+/**
+ * @var bool         $can_edit
+ * @var bool         $can_locate
+ * @var BonsaiModule $module
+ * @var string       $person
+ * @var Style        $style
+ * @var object|null  $tiles
+ * @var Tree         $tree
+ */
+
+$settings = [
+    // The page replaces the identifier of the person.
+    'action'    => route(PersonAction::class, ['tree' => $tree->name(), 'xref' => 'PERSON']),
+    'canEdit'   => $can_edit,
+    'canLocate' => $can_locate,
+    'data'      => route(WarData::class, ['tree' => $tree->name()]),
+    'language'  => I18N::languageTag(),
+    'locate'    => route(MapPage::class, ['tree' => $tree->name(), 'place' => 'PLACE']),
+    'person'    => $person,
+    'places'    => route(PlaceSuggestions::class, ['tree' => $tree->name()]),
+    'tiles'     => $tiles,
+    'token'     => csrf_token(),
+    'world'     => $module->assetUrl('data/world.json'),
+    'kinds'     => WarPresenter::kinds(),
+    'certainty' => WarPresenter::certainties(),
+    'dates'     => [
+        'first'  => [
+            ['1914-09', I18N::translate('Battle of the Marne')],
+            ['1916-02', I18N::translate('Verdun')],
+            ['1917-10', I18N::translate('Caporetto')],
+            ['1918-11', I18N::translate('Armistice')],
+        ],
+        'second' => [
+            ['1940-06', I18N::translate('Fall of France')],
+            ['1942-11', I18N::translate('Landings in North Africa')],
+            ['1944-06', I18N::translate('Normandy')],
+            ['1945-05', I18N::translate('Victory in Europe')],
+        ],
+        'other'  => [],
+    ],
+    'text'      => [
+        'addPerson' => I18N::translate('Add a journey'),
+        'addStep'   => I18N::translate('Add a step'),
+        'date'      => I18N::translate('This date is not valid.'),
+        'delete'    => I18N::translate('Delete this step?'),
+        'edit'      => I18N::translate('Edit'),
+        'editStep'  => I18N::translate('Change the step'),
+        'empty'     => I18N::translate('No journey for this war yet.'),
+        'emptyHelp' => I18N::translate('A year and a rough place are enough to begin.'),
+        'error'     => I18N::translate('The change was not saved. Check your connection, then try again.'),
+        'everyone'  => I18N::translate('All the journeys'),
+        'loadError' => I18N::translate('The map could not be loaded. Reload the page to try again.'),
+        'newPlace'  => I18N::translate('New place'),
+        'nobody'    => I18N::translate('Nobody found'),
+        'noPlace'   => I18N::translate('not on the map yet'),
+        'pause'     => I18N::translate('Pause'),
+        'play'      => I18N::translate('Start'),
+        'putOnMap'  => I18N::translate('Put it on the map'),
+        'sourceMap' => I18N::translate('Map: Natural Earth, present borders'),
+        'steps'     => I18N::translate('Steps: %s', '{count}'),
+        'title'     => I18N::translate('War journeys'),
+        'undated'   => I18N::translate('Without a date'),
+        'usePlace'  => I18N::translate('Use “%s”', '{place}'),
+        'waiting'   => I18N::translate('Waiting for approval'),
+        'whole'     => I18N::translate('The whole war'),
+    ],
+];
+
+$icon = static fn (string $path): string =>
+    '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="' . $path . '"/></svg>';
+
+$wars = [
+    'first'  => I18N::translate('1914–1918'),
+    'second' => I18N::translate('1939–1945'),
+    'other'  => I18N::translate('Other conflicts'),
+];
+
+$archives = [
+    'https://www.memoiredeshommes.sga.defense.gouv.fr/' => I18N::translate('Mémoire des hommes (France): soldiers who died, journals of the units'),
+    'https://grandeguerre.icrc.org/'                    => I18N::translate('Red Cross: prisoners of the First World War'),
+    'https://arolsen-archives.org/'                     => I18N::translate('Arolsen Archives: victims and deportees of Nazism'),
+    'https://www.cwgc.org/'                             => I18N::translate('Commonwealth War Graves Commission: graves and memorials'),
+];
+
+?>
+<div class="bonsai-screen" id="bonsai-war" data-settings="<?= e(json_encode($settings, JSON_THROW_ON_ERROR)) ?>">
+    <?= view($module->name() . '::header', ['current' => 'war', 'person' => null, 'style' => $style, 'tree' => $tree, 'url' => route(WarPage::class, ['tree' => $tree->name()])]) ?>
+
+    <form class="bonsai-layers" id="bonsai-layers">
+        <fieldset id="bonsai-wars">
+            <legend><?= I18N::translate('War') ?></legend>
+            <?php foreach ($wars as $value => $label) : ?>
+                <label><input type="radio" name="war" value="<?= $value ?>"><span><?= $label ?></span></label>
+            <?php endforeach ?>
+        </fieldset>
+    </form>
+
+    <div class="bonsai-stage">
+        <main id="content" class="bonsai-war-main">
+            <div class="bonsai-canvas bonsai-atlas">
+                <canvas id="bonsai-ground" aria-hidden="true"></canvas>
+                <canvas id="bonsai-view" tabindex="0" role="img" aria-label="<?= I18N::translate('Map of the journeys. Use the arrow keys to move, plus and minus to zoom. The steps are listed beside the map.') ?>"></canvas>
+                <p id="bonsai-status" class="bonsai-status" role="status"><?= I18N::translate('Loading the map…') ?></p>
+                <div class="bonsai-zoom">
+                    <button type="button" data-zoom="in" title="<?= I18N::translate('Zoom in') ?>" aria-label="<?= I18N::translate('Zoom in') ?>"><?= $icon('M10 3V17M3 10H17') ?></button>
+                    <button type="button" data-zoom="out" title="<?= I18N::translate('Zoom out') ?>" aria-label="<?= I18N::translate('Zoom out') ?>"><?= $icon('M3 10H17') ?></button>
+                    <button type="button" data-zoom="all" title="<?= I18N::translate('All the journeys') ?>" aria-label="<?= I18N::translate('All the journeys') ?>"><?= $icon('M3 8V3H8M12 3H17V8M17 12V17H12M8 17H3V12') ?></button>
+                </div>
+                <ul class="bonsai-lines-legend">
+                    <?php foreach (WarPresenter::certainties() as $value => $label) : ?>
+                        <li><i class="bonsai-line-<?= $value ?>"></i><?= $label ?></li>
+                    <?php endforeach ?>
+                </ul>
+                <p class="bonsai-credit" id="bonsai-credit"></p>
+            </div>
+            <section class="bonsai-war-time" id="bonsai-war-time" aria-label="<?= I18N::translate('Timeline') ?>" hidden>
+                <div class="bonsai-war-controls">
+                    <button type="button" id="bonsai-play"><?= I18N::translate('Start') ?></button>
+                    <output id="bonsai-moment" for="bonsai-slider"></output>
+                    <ul>
+                        <?php foreach (WarPresenter::kinds() as $value => $label) : ?>
+                            <li><i class="bonsai-step-<?= $value ?>"></i><?= $label ?></li>
+                        <?php endforeach ?>
+                    </ul>
+                </div>
+                <div id="bonsai-lanes" class="bonsai-lanes"></div>
+                <div class="bonsai-lane bonsai-lane-slider">
+                    <span></span>
+                    <div><input type="range" id="bonsai-slider" min="0" max="1000" value="1000" aria-label="<?= I18N::translate('Date') ?>"><div id="bonsai-dates" aria-hidden="true"></div></div>
+                </div>
+            </section>
+        </main>
+        <aside class="bonsai-panel bonsai-map-panel" aria-label="<?= I18N::translate('Journeys') ?>">
+            <div id="bonsai-panel"></div>
+            <details class="bonsai-archives">
+                <summary><?= I18N::translate('Where to look') ?></summary>
+                <ul>
+                    <?php foreach ($archives as $address => $label) : ?>
+                        <li><a href="<?= $address ?>" target="_blank" rel="noopener noreferrer"><?= $label ?></a></li>
+                    <?php endforeach ?>
+                    <li><?= I18N::translate('The military registers of the departments, states or countries') ?></li>
+                    <li><?= I18N::translate('In the family: military booklet, letters, photos, medals') ?></li>
+                </ul>
+            </details>
+        </aside>
+    </div>
+</div>
+
+<?php if ($can_edit) : ?>
+    <dialog id="bonsai-step" class="bonsai-dialog" aria-labelledby="bonsai-step-title">
+        <form class="bonsai-form">
+            <h2 id="bonsai-step-title"></h2>
+            <label><?= I18N::translate('Person') ?> <input type="text" name="person" list="bonsai-people-list" autocomplete="off"></label>
+            <datalist id="bonsai-people-list"></datalist>
+            <label><?= I18N::translate('What happened') ?> <input type="text" name="value" autocomplete="off" placeholder="<?= I18N::translate('Arrival at the regiment') ?>"></label>
+            <label><?= I18N::translate('Kind of step') ?>
+                <select name="kind">
+                    <?php foreach (WarPresenter::kinds() as $value => $label) : ?>
+                        <option value="<?= $value ?>"><?= $label ?></option>
+                    <?php endforeach ?>
+                </select>
+            </label>
+            <?= view($module->name() . '::date', ['value' => '']) ?>
+            <label hidden><?= I18N::translate('Date, as it is written in webtrees') ?> <input type="text" name="raw" autocomplete="off"></label>
+            <label><?= I18N::translate('Place') ?> <input type="text" name="place" list="bonsai-places" autocomplete="off"></label>
+            <datalist id="bonsai-places"></datalist>
+            <p class="bonsai-new-place" id="bonsai-new-place" role="status" hidden></p>
+            <label><?= I18N::translate('Military unit') ?> <input type="text" name="unit" autocomplete="off"></label>
+            <label><?= I18N::translate('How sure is it?') ?>
+                <select name="cert">
+                    <?php foreach (WarPresenter::certainties() as $value => $label) : ?>
+                        <option value="<?= $value ?>"><?= $label ?></option>
+                    <?php endforeach ?>
+                </select>
+            </label>
+            <label><?= I18N::translate('Note, and where this comes from') ?> <textarea name="note" rows="3"></textarea></label>
+            <p role="alert" class="bonsai-alert"></p>
+            <p class="bonsai-actions">
+                <button type="submit" class="bonsai-button"><?= I18N::translate('Save') ?></button>
+                <button type="button" class="bonsai-button bonsai-button-light" data-close><?= I18N::translate('Cancel') ?></button>
+                <button type="button" class="bonsai-button bonsai-button-light" data-delete hidden><?= I18N::translate('Delete') ?></button>
+            </p>
+        </form>
+    </dialog>
+<?php endif ?>
+<?php foreach (['common', 'geo', 'time', 'atlas', 'war'] as $script) : ?>
+    <script src="<?= e($module->assetUrl('js/' . $script . '.js')) ?>"></script>
+<?php endforeach ?>

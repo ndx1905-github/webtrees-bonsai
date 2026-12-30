@@ -2,7 +2,7 @@
 
 A modern, photo-first interface for [webtrees](https://webtrees.net): family tree, photos, timeline and map.
 
-**Early development.** Available today: the interactive tree (tree and circle views, layers, search), the person page, and the photos (batch import, names on the faces, text on the back, dates, places and events), the map of the places of life, the timeline, and the writing of notes and events, with the approval of changes of webtrees. See [the status](docs/STATUS.md).
+**Early development.** Available today: the interactive tree (tree and circle views, layers, search), the person page, and the photos (batch import, names on the faces, text on the back, dates, places and events), the map of the places of life, the timeline, the war journeys, and the writing of notes and events, with the approval of changes of webtrees. See [the status](docs/STATUS.md).
 
 ## Principles
 
